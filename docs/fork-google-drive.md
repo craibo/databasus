@@ -26,9 +26,23 @@ A merge conflict can only happen in these files. Keep the Google Drive lines and
 | Retirement tests | `e2e/upgrade/*retirement*`, `cmd/databasus/storage_upgrade_test.go`, `internal/app/storage_upgrade_test.go`, `storages/retired_provider_test.go` | Google Drive cases are removed. Rclone cases stay. |
 | Frontend | `entities/storages/*`, `features/edit-storage/*`, `pages/storages/*`, `app/ui/App.tsx`, the seven locale files, browser fixtures | The provider type, its form, its card and its strings. |
 
-## Docker image
+## Docker image and releases
 
-`.github/workflows/fork-image.yml` builds the root `Dockerfile` for `linux/amd64` on GitHub-hosted runners and publishes to `ghcr.io/craibo/databasus`. It needs no secrets. Pull requests build without pushing. A push to `main` publishes `latest`, the branch name and the commit SHA. A manual run on any branch publishes the branch name and the commit SHA, which lets you test a feature branch before it merges. Upstream's `ci-release.yml` and `deploy-dev-image.yml` target Docker Hub from Namespace runners, so they do not run usefully in the fork.
+`.github/workflows/fork-image.yml` builds the root `Dockerfile` for `linux/amd64` on GitHub-hosted runners and publishes to `ghcr.io/craibo/databasus`. It needs no secrets. Upstream's `ci-release.yml` and `deploy-dev-image.yml` target Docker Hub from Namespace runners, so they do not run usefully in the fork.
+
+A release is a git tag named `v<upstream version>-fork.<n>`, such as `v3.74.0-fork.1`. The upstream version says which Databasus release the fork is merged up to, and `n` counts fork releases on that base. The tag publishes `ghcr.io/craibo/databasus:3.74.0-fork.1` and `latest`, and the app reports `3.74.0-fork.1` as its version. The interface compares only the first three numbers with upstream's newest release, so it shows an update notice only when upstream is ahead.
+
+| Event | Tags published |
+|---|---|
+| Release tag `v*-fork.*` | The version and `latest` |
+| Push to `main` or a manual run | The commit SHA and the branch name, never `latest` |
+| Pull request | Nothing, the image is only built |
+
+To release:
+
+1. Merge upstream and the fork's changes into `main`.
+2. `git tag v<upstream version>-fork.1`, using the newest upstream tag the merge contains and `n` = 1. Add 1 to `n` for another release on the same upstream version.
+3. `git push origin v<upstream version>-fork.<n>`.
 
 ## Merging upstream
 
