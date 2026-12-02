@@ -26,6 +26,7 @@ import (
 	"databasus-backend/internal/modules/storages/internal/providers"
 	"databasus-backend/internal/modules/storages/internal/providers/azureblob"
 	"databasus-backend/internal/modules/storages/internal/providers/ftp"
+	"databasus-backend/internal/modules/storages/internal/providers/googledrive"
 	"databasus-backend/internal/modules/storages/internal/providers/local"
 	"databasus-backend/internal/modules/storages/internal/providers/nas"
 	"databasus-backend/internal/modules/storages/internal/providers/s3"
@@ -176,6 +177,11 @@ func New(deps Deps) Module {
 		s3.New(s3.Deps{
 			Repositories:   s3.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
+		}),
+		googledrive.New(googledrive.Deps{
+			Repositories:   googledrive.NewRepositories(deps.DB, deps.FieldEncryptor),
+			FieldEncryptor: deps.FieldEncryptor,
+			Logger:         deps.Logger,
 		}),
 		nas.New(nas.Deps{
 			Repositories:   nas.NewRepositories(deps.DB, deps.FieldEncryptor),

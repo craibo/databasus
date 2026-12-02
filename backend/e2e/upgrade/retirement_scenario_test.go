@@ -104,11 +104,7 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 		docker,
 		retirementSnapshotSpec{resources: resources, image: scenario.image},
 	)
-	hasPlaintextCredentials := strings.Contains(originalSnapshot, retirementClientSecret) ||
-		strings.Contains(
-			originalSnapshot,
-			retirementRefreshToken,
-		) || strings.Contains(originalSnapshot, retirementRcloneSecret)
+	hasPlaintextCredentials := strings.Contains(originalSnapshot, retirementRcloneSecret)
 	assert.False(t, hasPlaintextCredentials)
 
 	_, err = startInstance(t, docker, containers.RunSpec{
@@ -120,8 +116,6 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 
 	require.ErrorIs(t, err, errInstanceExited)
 	assert.Contains(t, err.Error(), scenario.guidance)
-	assert.NotContains(t, err.Error(), retirementClientSecret)
-	assert.NotContains(t, err.Error(), retirementRefreshToken)
 	assert.NotContains(t, err.Error(), retirementRcloneSecret)
 
 	inspection, err := docker.client.ContainerInspect(
@@ -188,7 +182,7 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 		[]string{
 			"sh",
 			"-c",
-			`psql "$(cat /dev/shm/databasus-database-dsn)" -AtXq -v ON_ERROR_STOP=1 -c "BEGIN READ ONLY; SELECT to_regclass('storages_google_drive') IS NULL AND to_regclass('google_drive_storages') IS NULL AND to_regclass('storages_rclone') IS NULL AND to_regclass('rclone_storages') IS NULL; ROLLBACK;"`,
+			`psql "$(cat /dev/shm/databasus-database-dsn)" -AtXq -v ON_ERROR_STOP=1 -c "BEGIN READ ONLY; SELECT to_regclass('storages_rclone') IS NULL AND to_regclass('rclone_storages') IS NULL; ROLLBACK;"`,
 		},
 	)
 	require.NoError(t, err)

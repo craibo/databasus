@@ -14,7 +14,7 @@ import (
 func TestStorageUpgradeRefusal(t *testing.T) {
 	t.Parallel()
 
-	for _, providerRows := range []string{"('GOOGLE_DRIVE')", "('RCLONE')", "('GOOGLE_DRIVE'), ('RCLONE')"} {
+	for _, providerRows := range []string{"('RCLONE')"} {
 		for _, command := range []string{"--list-admins", "--disable-2fa"} {
 			t.Run(
 				"exits before migration when console initializes with "+command+" and "+providerRows,
@@ -27,16 +27,8 @@ func TestStorageUpgradeRefusal(t *testing.T) {
 					consoleRun := runBinary(t, newOperatorHost(t), newDatabaseEnvironment(databaseDsn), command)
 
 					assert.NotEqual(t, 0, consoleRun.exitCode)
-					switch providerRows {
-					case "('GOOGLE_DRIVE')":
-						assert.Contains(t, consoleRun.output, "Google Drive support ended after Databasus 3.67.0.")
-					case "('RCLONE')":
-						assert.Contains(t, consoleRun.output, "Databasus 3.67.1 supports rclone storages.")
-						assert.Contains(t, consoleRun.output, "or continue using 3.67.1.")
-					default:
-						assert.Contains(t, consoleRun.output, "remove all Google Drive and rclone storages")
-						assert.Contains(t, consoleRun.output, "or continue using 3.67.0.")
-					}
+					assert.Contains(t, consoleRun.output, "Databasus 3.67.1 supports rclone storages.")
+					assert.Contains(t, consoleRun.output, "or continue using 3.67.1.")
 					assert.NotContains(t, consoleRun.output, "running database migrations")
 
 					db, err := database.Open(t.Context(), databaseDsn)

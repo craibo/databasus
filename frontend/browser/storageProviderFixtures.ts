@@ -71,4 +71,5 @@ export const storageProviders: {
       path: '/nightly',
     },
   },
+  { settings: { type: 'GOOGLE_DRIVE', clientId: 'synthetic-client-id' } },
 ];

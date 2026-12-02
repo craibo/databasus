@@ -6,6 +6,7 @@ export { StorageType } from '@/entities/storages/model/StorageType';
 export type {
   AzureBlobStorageSettings,
   FtpStorageSettings,
+  GoogleDriveStorageSettings,
   NasStorageSettings,
   S3StorageSettings,
   SftpStorageSettings,

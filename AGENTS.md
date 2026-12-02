@@ -12,6 +12,8 @@ How the system is built is described in `docs/`:
 - [`docs/how-to-setup-vm.md`](docs/how-to-setup-vm.md) — requirements for the development VM and how to set it up on a Fedora, Ubuntu, macOS or Windows host
 - [`docs/frontend-design.md`](docs/frontend-design.md) — frontend design conventions and their code owners
 - [`docs/frontend-localization.md`](docs/frontend-localization.md) — dictionaries, safe interpolation and regional formats
+- [`docs/google-drive-storage-authorization.md`](docs/google-drive-storage-authorization.md) — how a storage editor authorizes with Google Drive
+- [`docs/fork-google-drive.md`](docs/fork-google-drive.md) — how this fork keeps Google Drive and merges upstream
 
 Product behavior is specified in `openspec/specs`.
 

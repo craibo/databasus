@@ -59,6 +59,7 @@ describe('StoragesComponent', () => {
       'Local storage',
       'S3',
       'Neon Object Storage',
+      'Google Drive',
       'NAS',
       'Azure Blob Storage',
       'FTP',
