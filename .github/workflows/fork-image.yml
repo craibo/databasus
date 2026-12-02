@@ -3,6 +3,10 @@ name: Fork image
 # Fork-only workflow. It builds the repository Dockerfile for linux/amd64 on GitHub-hosted runners
 # and publishes it to GitHub Container Registry, so it needs no secrets beyond GITHUB_TOKEN.
 # Upstream's release workflows push to Docker Hub from Namespace runners and do not run in the fork.
+#
+# A release is a git tag named v<upstream version>-fork.<n>, for example v3.74.0-fork.1. It publishes
+# that version and latest. Pushes to main publish development tags only, so latest is always the
+# newest release.
 
 on:
   pull_request:
@@ -10,6 +14,7 @@ on:
       - 'website/**'
   push:
     branches: [main]
+    tags: ['v*-fork.*']
     paths-ignore:
       - 'website/**'
   workflow_dispatch:
@@ -36,28 +41,41 @@ jobs:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Decide whether to publish
+      - name: Decide what to publish
         id: publish
         env:
           EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
-          # Pull requests only prove that the image builds. Pushes to main and manual runs publish.
+          # Pull requests only prove that the image builds.
           if [ "${EVENT}" = "pull_request" ]; then
             echo "should_push=false" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE}:pr-check" >> "$GITHUB_OUTPUT"
+            echo "version=fork-${SHA}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          branch_tag="$(echo "${REF_NAME}" | tr '/' '-' | tr '[:upper:]' '[:lower:]')"
-          tags="${IMAGE}:${SHA},${IMAGE}:${branch_tag}"
-          if [ "${REF_NAME}" = "main" ]; then
-            tags="${tags},${IMAGE}:latest"
+          # A release tag publishes its version and latest.
+          if [ "${REF_TYPE}" = "tag" ]; then
+            if ! [[ "${REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+$ ]]; then
+              echo "Release tags must look like v3.74.0-fork.1, got ${REF_NAME}" >&2
+              exit 1
+            fi
+
+            version="${REF_NAME#v}"
+            echo "should_push=true" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE}:${version},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+            echo "version=${version}" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
+          # Everything else is a development build and never moves latest.
+          branch_tag="$(echo "${REF_NAME}" | tr '/' '-' | tr '[:upper:]' '[:lower:]')"
           echo "should_push=true" >> "$GITHUB_OUTPUT"
-          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "tags=${IMAGE}:${SHA},${IMAGE}:${branch_tag}" >> "$GITHUB_OUTPUT"
+          echo "version=fork-${SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
         if: steps.publish.outputs.should_push == 'true'
@@ -75,4 +93,4 @@ jobs:
           push: ${{ steps.publish.outputs.should_push == 'true' }}
           tags: ${{ steps.publish.outputs.tags }}
           build-args: |
-            APP_VERSION=fork-${{ github.sha }}
+            APP_VERSION=${{ steps.publish.outputs.version }}
