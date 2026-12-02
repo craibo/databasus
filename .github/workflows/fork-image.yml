@@ -1,0 +1,78 @@
+name: Fork image
+
+# Fork-only workflow. It builds the repository Dockerfile for linux/amd64 on GitHub-hosted runners
+# and publishes it to GitHub Container Registry, so it needs no secrets beyond GITHUB_TOKEN.
+# Upstream's release workflows push to Docker Hub from Namespace runners and do not run in the fork.
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'website/**'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'website/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
+  IMAGE: ghcr.io/${{ github.repository }}
+
+concurrency:
+  group: fork-image-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether to publish
+        id: publish
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Pull requests only prove that the image builds. Pushes to main and manual runs publish.
+          if [ "${EVENT}" = "pull_request" ]; then
+            echo "should_push=false" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE}:pr-check" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          branch_tag="$(echo "${REF_NAME}" | tr '/' '-' | tr '[:upper:]' '[:lower:]')"
+          tags="${IMAGE}:${SHA},${IMAGE}:${branch_tag}"
+          if [ "${REF_NAME}" = "main" ]; then
+            tags="${tags},${IMAGE}:latest"
+          fi
+
+          echo "should_push=true" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.publish.outputs.should_push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: ${{ steps.publish.outputs.should_push == 'true' }}
+          tags: ${{ steps.publish.outputs.tags }}
+          build-args: |
+            APP_VERSION=fork-${{ github.sha }}

@@ -26,6 +26,10 @@ A merge conflict can only happen in these files. Keep the Google Drive lines and
 | Retirement tests | `e2e/upgrade/*retirement*`, `cmd/databasus/storage_upgrade_test.go`, `internal/app/storage_upgrade_test.go`, `storages/retired_provider_test.go` | Google Drive cases are removed. Rclone cases stay. |
 | Frontend | `entities/storages/*`, `features/edit-storage/*`, `pages/storages/*`, `app/ui/App.tsx`, the seven locale files, browser fixtures | The provider type, its form, its card and its strings. |
 
+## Docker image
+
+`.github/workflows/fork-image.yml` builds the root `Dockerfile` for `linux/amd64` on GitHub-hosted runners and publishes to `ghcr.io/craibo/databasus`. It needs no secrets. Pull requests build without pushing. A push to `main` publishes `latest`, the branch name and the commit SHA. A manual run on any branch publishes the branch name and the commit SHA, which lets you test a feature branch before it merges. Upstream's `ci-release.yml` and `deploy-dev-image.yml` target Docker Hub from Namespace runners, so they do not run usefully in the fork.
+
 ## Merging upstream
 
 1. `git fetch upstream` and `git merge upstream/main` on a branch.
