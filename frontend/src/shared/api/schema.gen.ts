@@ -3105,7 +3105,7 @@ export interface components {
             error?: string;
         };
         /** @description The settings of the storage's provider; `type` tells the providers apart */
-        StorageSettings: components["schemas"]["LocalStorageSettings"] | components["schemas"]["S3StorageSettings"] | components["schemas"]["NasStorageSettings"] | components["schemas"]["AzureBlobStorageSettings"] | components["schemas"]["FtpStorageSettings"] | components["schemas"]["SftpStorageSettings"];
+        StorageSettings: components["schemas"]["LocalStorageSettings"] | components["schemas"]["S3StorageSettings"] | components["schemas"]["GoogleDriveStorageSettings"] | components["schemas"]["NasStorageSettings"] | components["schemas"]["AzureBlobStorageSettings"] | components["schemas"]["FtpStorageSettings"] | components["schemas"]["SftpStorageSettings"];
         /** @description The data folder of the Databasus instance */
         LocalStorageSettings: {
             /**
@@ -3141,6 +3141,20 @@ export interface components {
         };
         /** @description The provider-defined storage class, forwarded unchanged; absent or empty selects the bucket's default */
         S3StorageClass: string;
+        /** @description The Google Drive of the account that authorized the OAuth client */
+        GoogleDriveStorageSettings: {
+            /**
+             * @description Always `GOOGLE_DRIVE` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "GOOGLE_DRIVE";
+            /** @description The ID of the OAuth client */
+            clientId: string;
+            /** @description The secret of the OAuth client */
+            clientSecret?: string;
+            /** @description The OAuth token with its refresh token, as JSON */
+            tokenJson?: string;
+        };
         /** @description A share of an SMB server */
         NasStorageSettings: {
             /**
@@ -4014,7 +4028,7 @@ export interface components {
          * @description The provider of a storage
          * @enum {string}
          */
-        StorageType: "LOCAL" | "S3" | "NAS" | "AZURE_BLOB" | "FTP" | "SFTP";
+        StorageType: "LOCAL" | "S3" | "GOOGLE_DRIVE" | "NAS" | "AZURE_BLOB" | "FTP" | "SFTP";
         /** @description An error in the RFC 9457 format. The client chooses its text by `code` */
         Problem: {
             /** @description A URI that identifies the kind of error */

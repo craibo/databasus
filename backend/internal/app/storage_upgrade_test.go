@@ -11,17 +11,11 @@ import (
 	"databasus-backend/internal/lib/testdb"
 )
 
-const storageRetirementGuidance = "Google Drive support ended after Databasus 3.67.0. " +
-	"Roll back to Databasus 3.67.0 and remove all Google Drive storages before upgrading, " +
-	"or continue using 3.67.0."
-
 func TestStorageUpgradeInitialization(t *testing.T) {
 	for _, blocker := range []struct{ name, rows, guidance string }{
-		{"google drive", "(2, 'GOOGLE_DRIVE', 2)", storageRetirementGuidance},
 		{"rclone", "(2, 'RCLONE', 2)", "Databasus 3.67.1 supports rclone storages. Roll back to Databasus 3.67.1 and remove all rclone storages before upgrading, or continue using 3.67.1."},
-		{"both providers", "(2, 'GOOGLE_DRIVE', 2), (3, 'RCLONE', 3)", "Google Drive and rclone storages prevent this upgrade. Roll back to Databasus 3.67.0 and remove all Google Drive and rclone storages before upgrading, or continue using 3.67.0."},
 	} {
-		for _, providerTable := range []string{"google_drive_storages", "storages_google_drive", "rclone_storages", "storages_rclone", ""} {
+		for _, providerTable := range []string{"rclone_storages", "storages_rclone", ""} {
 			t.Run(
 				"refuses initialization with "+blocker.name+" and provider table "+providerTable,
 				func(t *testing.T) {

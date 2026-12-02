@@ -19,6 +19,7 @@ import type { StorageDraft } from '@/features/edit-storage/lib/StorageDraft';
 import { useStorageDraft } from '@/features/edit-storage/model/useStorageDraft';
 import { EditAzureBlobStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditAzureBlobStorageComponent';
 import { EditFTPStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditFTPStorageComponent';
+import { EditGoogleDriveStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditGoogleDriveStorageComponent';
 import { EditLocalStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditLocalStorageComponent';
 import { EditNASStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditNASStorageComponent';
 import { EditS3StorageComponent } from '@/features/edit-storage/ui/edit/storages/EditS3StorageComponent';
@@ -217,6 +218,15 @@ export function EditStorageComponent({
             onChange={changeSettings}
             connectionError={connectionError}
             s3CompatibleService={s3CompatibleService}
+          />
+        )}
+
+        {settings.type === StorageType.GOOGLE_DRIVE && (
+          <EditGoogleDriveStorageComponent
+            settings={settings}
+            onChange={changeSettings}
+            workspaceId={workspaceId}
+            storageId={storageId}
           />
         )}
 

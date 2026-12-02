@@ -19,7 +19,7 @@ import (
 func TestRetiredStorageProvider(t *testing.T) {
 	t.Parallel()
 
-	for _, providerType := range []string{"GOOGLE_DRIVE", "RCLONE"} {
+	for _, providerType := range []string{"RCLONE"} {
 		for _, isInstanceAdmin := range []bool{false, true} {
 			for _, operation := range []string{"create", "update", "test"} {
 				t.Run(
@@ -54,14 +54,8 @@ func TestRetiredStorageProvider(t *testing.T) {
 						t.Cleanup(destination.Close)
 						savedStorage := storageTeam.createLocalStorage(t, "Archive")
 						settings := map[string]string{"type": providerType}
-						if providerType == "RCLONE" {
-							settings["configContent"] = "[remote]\ntype = webdav\nurl = " + destination.URL + "\nbearer_token = synthetic-secret\n"
-							settings["remotePath"] = "/backups"
-						} else {
-							settings["clientId"] = "synthetic-client"
-							settings["clientSecret"] = "synthetic-secret"
-							settings["tokenJson"] = `{"refresh_token":"synthetic-token"}`
-						}
+						settings["configContent"] = "[remote]\ntype = webdav\nurl = " + destination.URL + "\nbearer_token = synthetic-secret\n"
+						settings["remotePath"] = "/backups"
 
 						requestBody := map[string]any{
 							"settings":    settings,
