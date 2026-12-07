@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/engines/clienttools"
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/cache"
@@ -152,6 +152,8 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Mailer:      environment.Mailer,
 		AuditLog:    auditLog,
 		RateLimiter: rateLimiter,
+
+		IsPublicURLConfigured: environment.Config.DatabasusURL != "",
 		Turnstile: users.TurnstileSettings{
 			SecretKey: environment.Config.CloudflareTurnstileSecretKey,
 			VerifyURL: environment.ExternalEndpoints.TurnstileVerifyURL,
@@ -210,22 +212,26 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Workspaces:     workspacesModule,
 		Clock:          environment.Clock,
 		LocalFolders: storages.LocalFolders{
-			TempFolder: environment.Config.TempFolder,
-			DataFolder: environment.Config.DataFolder,
+			TempFolder:      environment.Config.TempFolder,
+			DataFolder:      environment.Config.DataFolder,
+			ReservedFolders: []string{environment.Config.WalQueueFolder},
 		},
 		FileTimings: environment.StorageFileTimings,
 	})
 
 	databasesModule := databases.New(databases.Deps{
-		DB:             db,
-		Transactor:     transactor,
-		Logger:         appLogger,
-		AuditLog:       auditLog,
-		FieldEncryptor: fieldEncryptor,
-		ClientToolsDir: environment.ClientToolsDir,
-		Users:          usersModule,
-		Workspaces:     workspacesModule,
-		Notifiers:      notifiersModule,
+		DB:                 db,
+		Transactor:         transactor,
+		Logger:             appLogger,
+		AuditLog:           auditLog,
+		FieldEncryptor:     fieldEncryptor,
+		ClientToolsDir:     environment.ClientToolsDir,
+		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Clock:              environment.Clock,
+		FileScanTimeLimit:  environment.FileScanTimeLimit,
+		Users:              usersModule,
+		Workspaces:         workspacesModule,
+		Notifiers:          notifiersModule,
 	})
 
 	shutdownBudget := shutdown.New(shutdown.Deps{Clock: clock.NewSystem()})
@@ -240,7 +246,8 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		MasterKey:                   masterKey,
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
-		WalQueueDir:                 filepath.Join(environment.Config.DataFolder, "wal-queue"),
+		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		WalQueueDir:                 environment.Config.WalQueueFolder,
 		WalStreamTimings:            environment.WalStreamTimings,
 		StorageWriteIncidentTimings: environment.StorageWriteIncidentTimings,
 		Cache:                       cacheStore,
@@ -316,6 +323,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)
+	subscribeToUserSigningUpByInvitation(usersModule, workspacesModule)
 	subscribeToNotifierTransferring(notifiersModule, databasesModule)
 	subscribeToStorageTransferring(storagesModule, backupsModule)
 	subscribeToStorageDeleting(storagesModule, instanceBackupsModule)
@@ -328,6 +336,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	subscribeToLogicalBackupEvents(backupsModule, verificationModule)
 
 	jobs := append([]background.Job{newAuditEventsCleanupJob(auditLog, appLogger)}, usersModule.GetJobs()...)
+	jobs = append(jobs, workspacesModule.GetJobs()...)
 	jobs = append(jobs, storagesModule.GetJobs()...)
 	jobs = append(jobs, backupsModule.GetJobs()...)
 	jobs = append(jobs, verificationModule.GetJobs()...)
@@ -362,11 +371,17 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 // StartModules runs the startup work of the modules on ctx, which ends when the application stops.
 // Serve calls it before it accepts requests, and a test application before its first request.
 func (a *App) StartModules(ctx context.Context) error {
+	a.databasesModule.Start(ctx)
+
 	if err := a.backupsModule.Start(ctx); err != nil {
 		return err
 	}
 
 	return a.instanceBackups.Start(ctx)
+}
+
+func (a *App) WaitForFileScans(ctx context.Context) error {
+	return a.databasesModule.WaitForFileScans(ctx)
 }
 
 // WaitForBackupRuns returns once every backup run has written its outcome, or with ctx's error.
@@ -455,8 +470,36 @@ func (a *App) NewJobRunner(names []string) *background.Runner {
 	return background.NewRunner(background.RunnerDeps{Logger: a.logger, Clock: a.environment.Clock}, jobs...)
 }
 
-func (a *App) GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error) {
-	return a.databasesModule.GetPostgresqlLogicalVersions(ctx, databaseIDs)
+// GetDatabasesModule lets a test build a backups component on the same databases module the
+// application wires.
+func (a *App) GetDatabasesModule() databases.Module {
+	return a.databasesModule
+}
+
+func (a *App) GetPostgresqlPhysicalVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]databases.PostgresqlPhysicalVerificationSettings, error) {
+	return a.databasesModule.GetPostgresqlPhysicalVerificationSettings(ctx, databaseIDs)
+}
+
+func (a *App) GetPhysicalRestoreSetEstimates(
+	ctx context.Context,
+	subjects []backups.PhysicalRestoreSetSubject,
+) ([]*backups.PhysicalRestoreSetEstimate, error) {
+	return a.backupsModule.GetPhysicalRestoreSetEstimates(ctx, subjects)
+}
+
+func (a *App) GetPhysicalWalSegmentTargetTime(
+	ctx context.Context,
+	segmentID uuid.UUID,
+) (backups.PhysicalWalSegmentTarget, bool, error) {
+	return a.backupsModule.GetPhysicalWalSegmentTargetTime(ctx, segmentID)
+}
+
+// SubscribeToPhysicalBackupCompleted adds a handler next to the ones the wiring subscribes.
+func (a *App) SubscribeToPhysicalBackupCompleted(handler backups.PhysicalBackupCompletedHandler) {
+	a.backupsModule.SubscribeToPhysicalBackupCompleted(handler)
 }
 
 func (a *App) GetLatestCompletedLogicalBackups(

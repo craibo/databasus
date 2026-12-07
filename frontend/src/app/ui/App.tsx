@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate, useLocation } from
 import { useVersionCheck } from '@/app/model/useVersionCheck';
 import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { RequestConfiguration } from '@/app/ui/RequestConfiguration';
-import { AuthPage } from '@/pages/auth';
+import { AuthPage, InvitationPage } from '@/pages/auth';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { StorageOAuthPage } from '@/pages/storage-oauth';
 import { useSession } from '@/shared/auth';
@@ -20,7 +20,7 @@ function ApplicationEntry() {
   const navigate = useNavigate();
   const [entrySession, setEntrySession] = useState(session);
   const shouldResetNavigation =
-    !!entrySession.token && entrySession.generation !== session.generation;
+    !!entrySession.userId && entrySession.generation !== session.generation;
   useLayoutEffect(() => {
     if (shouldResetNavigation && location.pathname !== '/') void navigate('/', { replace: true });
     else setEntrySession(session);
@@ -32,7 +32,7 @@ function ApplicationEntry() {
 
   if (location.search || location.hash) return <Navigate to={location.pathname} replace />;
 
-  return session.token ? (
+  return session.userId ? (
     <ApplicationScreen key={session.generation} />
   ) : (
     <AuthPage key={`${session.generation}:${navigationIntent}`} />
@@ -48,6 +48,7 @@ function AppContent() {
         <Routes>
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/storages/google-oauth" element={<StorageOAuthPage />} />
+          <Route path="/invite" element={<InvitationPage />} />
           <Route path="*" element={<ApplicationEntry />} />
         </Routes>
       </BrowserRouter>

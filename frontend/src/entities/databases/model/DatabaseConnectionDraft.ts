@@ -1,8 +1,16 @@
 import type { DatabaseSettings } from '@/entities/databases/model/DatabaseSettings';
-import type { PostgresqlPhysicalSettings } from '@/entities/databases/model/ProviderDatabaseSettings';
+import type {
+  FilesSettings,
+  PostgresqlPhysicalSettings,
+  SqliteSettings,
+} from '@/entities/databases/model/ProviderDatabaseSettings';
 
-// A physical backup is restored by other means, so a restore target never has that type.
-export type RestoreTargetSettings = Exclude<DatabaseSettings, PostgresqlPhysicalSettings>;
+// A physical backup is restored by other means, and a SQLite or Files backup by extracting the
+// downloaded file in place, so a restore target never has any of these types.
+export type RestoreTargetSettings = Exclude<
+  DatabaseSettings,
+  PostgresqlPhysicalSettings | SqliteSettings | FilesSettings
+>;
 
 export interface DatabaseCreateDraft {
   scenario: 'create';

@@ -7,6 +7,7 @@ export type {
   AzureBlobStorageSettings,
   FtpStorageSettings,
   GoogleDriveStorageSettings,
+  LocalStorageSettings,
   NasStorageSettings,
   S3StorageSettings,
   SftpStorageSettings,

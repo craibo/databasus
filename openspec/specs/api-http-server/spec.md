@@ -106,22 +106,27 @@ A route mounted among the API routes, whose method and path neither API contract
 
 ### Requirement: Contract operations enforce their access mark
 
-Every operation in the user API contract SHALL be checked against its access mark before its handler runs. An operation marked public SHALL run without a session. An operation without a mark SHALL require a valid session, and a request without one SHALL get `401` with `code` `unauthenticated`. An operation marked admin SHALL also require the instance admin role, and a signed-in user without it SHALL get `403` with `code` `permission_denied`. A session is invalid when its token cannot be verified, when its user no longer exists or is not active, or when the user's password changed after the token was issued. Operations of the agent API contract carry no access mark and accept no session: they authenticate the verification agent by its token, as the `backup-verification` capability requires.
+Every operation in the user API contract SHALL be checked against its access mark before its handler runs. An operation marked public SHALL run without a session. An operation without a mark SHALL require a valid session, and a request without one SHALL get `401` with `code` `unauthenticated`. An operation marked admin SHALL also require the instance admin role, and a signed-in user without it SHALL get `403` with `code` `permission_denied`. A request carries a session only in the `databasus_session` cookie; an `Authorization` header SHALL NOT authenticate a user. A session is invalid when its token names no stored session, when the session has ended, or when its user no longer exists or is not active. Operations of the agent API contract carry no access mark and accept no session: they authenticate the verification agent by its token, as the `backup-verification` capability requires.
 
 #### Scenario: Signed-in operation without a session
 
-- **WHEN** a client calls a contract operation without an access mark and sends no token
+- **WHEN** a client calls a contract operation without an access mark and sends no session cookie
 - **THEN** the response is `401` with `code` `unauthenticated`, and the operation does not run
 
 #### Scenario: Token of a deactivated user
 
-- **WHEN** a client calls a contract operation without an access mark with a token of a user who has since been deactivated
+- **WHEN** a client calls a contract operation without an access mark with a session cookie of a user who has since been deactivated
 - **THEN** the response is `401` with `code` `unauthenticated`
 
 #### Scenario: Token issued before a password change
 
-- **WHEN** a client calls a contract operation without an access mark with a token issued before the user's password was changed
+- **WHEN** a client calls a contract operation without an access mark with a session cookie issued before the user's password was changed
 - **THEN** the response is `401` with `code` `unauthenticated`
+
+#### Scenario: A valid token in the Authorization header
+
+- **WHEN** a client sends the token of a live session as `Authorization: Bearer <token>` and no session cookie
+- **THEN** the response is `401` with `code` `unauthenticated`, and the operation does not run
 
 #### Scenario: A user who is not an instance admin calls an admin operation
 
@@ -130,7 +135,7 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 #### Scenario: Public operation without a session
 
-- **WHEN** a client calls a contract operation marked public without a token
+- **WHEN** a client calls a contract operation marked public without a session cookie
 - **THEN** the operation runs
 
 #### Scenario: An agent's token on a user operation
@@ -179,7 +184,7 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 ### Requirement: Binary downloads bypass HTTP gzip
 
-Databasus SHALL NOT apply HTTP gzip to responses of the logical backup file download, physical restore-set download or verification-agent binary download operations, including when a client sends `Accept-Encoding: gzip`. Successful downloads SHALL have no `Content-Encoding` header and SHALL deliver the same file or archive bytes as a request with `Accept-Encoding: identity`. Backup files and restore-set artifacts SHALL retain their existing compression formats after decryption. A successful verification-agent binary download SHALL retain its exact `Content-Length` and declared download and version headers. A physical restore set SHALL stream without requiring its complete length in advance.
+Databasus SHALL NOT apply HTTP gzip to the response of any operation in the user or the verification-agent API contract whose successful response the contract describes as binary, that is, as neither JSON nor text. This SHALL hold when a client sends `Accept-Encoding: gzip`, and it SHALL hold for an operation added to a contract later. Successful binary responses SHALL have no `Content-Encoding` header and SHALL deliver exactly the same bytes as a request with `Accept-Encoding: identity`, whatever those bytes contain, including the byte sequence that opens a gzip stream. Backup files and restore-set artifacts SHALL retain their existing compression formats after decryption. A successful verification-agent binary download SHALL retain its exact `Content-Length` and declared download and version headers. A physical restore set SHALL stream without requiring its complete length in advance.
 
 #### Scenario: Logical backup requested with gzip accepted
 
@@ -199,15 +204,45 @@ Databasus SHALL NOT apply HTTP gzip to responses of the logical backup file down
 - **THEN** the response is `200` without `Content-Encoding`
 - **AND** its body is the binary for that architecture, its `Content-Length` equals the delivered byte count, and its declared download and version headers are present
 
+#### Scenario: Verification backup stream of a file that starts like gzip
+
+- **WHEN** a verification agent that owns a running verification reads its backup stream with `Accept-Encoding: gzip`, and the stored backup file starts with the bytes `0x1f 0x8b`
+- **THEN** the response is `200` without `Content-Encoding`
+- **AND** its body equals the stored backup file byte for byte
+
+#### Scenario: Databasus backup copy requested with gzip accepted
+
+- **WHEN** a client with a valid download token requests the encrypted file of a Databasus backup copy with `Accept-Encoding: gzip`
+- **THEN** the response is `200` without `Content-Encoding`
+- **AND** its body is the stored encrypted file
+
+#### Scenario: Master key requested with gzip accepted
+
+- **WHEN** a client with a valid master key download token requests the master key with `Accept-Encoding: gzip`
+- **THEN** the response is `200` without `Content-Encoding`
+- **AND** its body is exactly the bytes of the installed master key
+
+#### Scenario: A binary operation added to a contract later
+
+- **WHEN** a contract declares an operation whose successful response has a binary media type that no existing operation uses, such as `application/zip`, at a path with parameters, and a client requests that path with `Accept-Encoding: gzip`, with or without a query string
+- **THEN** the response has no `Content-Encoding` header and contains the original bytes
+- **AND** a neighboring JSON operation and an operation that answers only `204` keep their compression negotiation
+
 ### Requirement: Other responses retain compression negotiation
 
-JSON responses outside the three excluded download operations and eligible text static assets SHALL remain gzip-compressed when the client sends `Accept-Encoding: gzip`. Such a response SHALL declare `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and decompress to the original response content. A request with `Accept-Encoding: identity` SHALL receive a response without HTTP gzip. The existing static-asset exclusions for `.png`, `.gif`, `.jpeg`, `.jpg`, `.ico`, `.svg`, `.pdf` and `.mp4` SHALL remain excluded even when the client accepts gzip. Excluding the download operations SHALL NOT exclude neighboring JSON operations.
+JSON responses and eligible text static assets SHALL remain gzip-compressed when the client sends `Accept-Encoding: gzip`. This includes text responses of contract operations, such as a downloadable shell script. Such a response SHALL declare `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and decompress to the original response content. A request with `Accept-Encoding: identity` SHALL receive a response without HTTP gzip. The existing static-asset exclusions for `.png`, `.gif`, `.jpeg`, `.jpg`, `.ico`, `.svg`, `.pdf` and `.mp4` SHALL remain excluded even when the client accepts gzip. Excluding binary operations SHALL NOT exclude neighboring JSON operations.
 
 #### Scenario: JSON requested with gzip accepted
 
-- **WHEN** a client requests a JSON response outside the excluded download operations with `Accept-Encoding: gzip`
+- **WHEN** a client requests a JSON response with `Accept-Encoding: gzip`
 - **THEN** the response declares gzip encoding and varies by `Accept-Encoding`
 - **AND** decompressing the body yields the original JSON content
+
+#### Scenario: Text response of a contract operation requested with gzip accepted
+
+- **WHEN** a client requests the physical recovery script with `Accept-Encoding: gzip`
+- **THEN** the response declares gzip encoding and varies by `Accept-Encoding`
+- **AND** decompressing the body yields the original script
 
 #### Scenario: Eligible static asset requested with gzip accepted
 
@@ -227,7 +262,7 @@ JSON responses outside the three excluded download operations and eligible text 
 #### Scenario: Neighboring JSON operation requested with gzip accepted
 
 - **WHEN** a client requests the logical backup list or the server version with `Accept-Encoding: gzip`
-- **THEN** the response is gzip-compressed JSON rather than being excluded with the download operations
+- **THEN** the response is gzip-compressed JSON rather than being excluded with the binary operations
 
 ### Requirement: Request execution retains its own cancellation and metadata
 
@@ -265,3 +300,52 @@ An operation that requires an authenticated user SHALL act only as the user auth
 - **WHEN** a client without a valid session calls an operation requiring one
 - **THEN** the response remains 401 with code `unauthenticated`
 - **AND** the operation does not run as another user
+
+### Requirement: Changing requests to the user API come from the application's own page
+
+A `POST`, `PUT`, `PATCH` or `DELETE` to the user API SHALL be refused with `403` and `code` `permission_denied` before its access mark is checked when `Sec-Fetch-Site` is present with a value other than `same-origin` or `none`, or, without `Sec-Fetch-Site`, when the host of `Origin` differs from the request's `Host`. The rule SHALL cover public operations. Reads and the agent API SHALL NOT be checked.
+
+#### Scenario: A request from another site
+
+- **WHEN** a browser sends a changing request with `Sec-Fetch-Site: cross-site` and a valid session cookie
+- **THEN** the response is `403` with `code` `permission_denied`, and the operation does not run
+
+#### Scenario: A sign-in from another site
+
+- **WHEN** a page on another site submits a sign-in with correct credentials and `Sec-Fetch-Site: cross-site`
+- **THEN** the response is `403` with `code` `permission_denied` and sets no session cookie
+
+#### Scenario: A sibling site on the same parent domain
+
+- **WHEN** a changing request carries `Sec-Fetch-Site: same-site`
+- **THEN** the response is `403` with `code` `permission_denied`
+
+#### Scenario: A request the user started directly
+
+- **WHEN** a changing request carries `Sec-Fetch-Site: none`
+- **THEN** the request reaches its access check as usual
+
+#### Scenario: An older browser without Sec-Fetch-Site
+
+- **WHEN** a changing request has no `Sec-Fetch-Site` and an `Origin` whose host differs from the request's `Host`
+- **THEN** the response is `403` with `code` `permission_denied`
+
+#### Scenario: The application's own page
+
+- **WHEN** the application's page sends a changing request with `Sec-Fetch-Site: same-origin`
+- **THEN** the request reaches its access check as usual
+
+#### Scenario: A request that no browser sent
+
+- **WHEN** a changing request carries neither `Sec-Fetch-Site` nor `Origin`
+- **THEN** the request reaches its access check as usual
+
+#### Scenario: A read from another site
+
+- **WHEN** a `GET` to the user API carries `Sec-Fetch-Site: cross-site`
+- **THEN** the request reaches its access check as usual
+
+#### Scenario: The verification agent
+
+- **WHEN** the verification agent sends a changing request to the agent API without `Origin`
+- **THEN** the request is authenticated by the agent's token as before

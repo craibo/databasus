@@ -2,6 +2,7 @@ import type { DatabaseSettings } from '@/entities/databases/model/DatabaseSettin
 import type { DatabaseType } from '@/entities/databases/model/DatabaseType';
 import { PhysicalDatabaseBackupType } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupType';
 import { PostgresSslMode } from '@/entities/databases/model/postgresql/PostgresSslMode';
+import { createEmptySshConnectionSettings } from '@/entities/databases/model/sshtunnel/createEmptySshConnectionSettings';
 import { createEmptySshTunnelSettings } from '@/entities/databases/model/sshtunnel/createEmptySshTunnelSettings';
 
 const DEFAULT_POSTGRESQL_PORT = 5432;
@@ -43,6 +44,7 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     port: DEFAULT_MYSQL_PORT,
     database: '',
     isHttps: false,
+    includeTables: [],
     excludeTables: [],
   }),
   MARIADB: () => ({
@@ -51,6 +53,7 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     port: DEFAULT_MYSQL_PORT,
     database: '',
     isHttps: false,
+    includeTables: [],
     excludeTables: [],
     isExcludeEvents: false,
     isSkipGaleraDisable: false,
@@ -66,6 +69,17 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     isDirectConnection: false,
     cpuCount: 1,
     excludeCollections: [],
+  }),
+  SQLITE: () => ({
+    type: 'SQLITE',
+    sshConnection: createEmptySshConnectionSettings(),
+    filePath: '',
+  }),
+  FILES: () => ({
+    type: 'FILES',
+    sshConnection: createEmptySshConnectionSettings(),
+    paths: [''],
+    exclusionPatterns: [],
   }),
 };
 

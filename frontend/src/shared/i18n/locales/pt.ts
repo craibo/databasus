@@ -128,6 +128,7 @@ export const pt: typeof en = {
     cleanupPending:
       'A limpeza de arquivos ainda está em andamento. Aguarde a conclusão ou exclua os armazenamentos afetados individualmente, confirmando que os arquivos restantes terão que ser removidos manualmente.',
     alreadyMember: 'Este usuário já é membro do espaço de trabalho.',
+    userNotFound: 'Nenhuma conta usa este e-mail.',
     cannotChangeOwnRole: 'Você não pode alterar seu próprio papel no espaço de trabalho.',
     ownerRequiresTransfer:
       'O proprietário não pode ser alterado nem removido. Primeiro transfira a propriedade para outro membro.',
@@ -181,6 +182,9 @@ export const pt: typeof en = {
       'Um código foi enviado há menos de um minuto. Espere um minuto antes de pedir outro.',
     rateLimited: 'Tentativas demais. Espere um pouco e tente novamente.',
     emailNotConfigured: 'A instância não tem um servidor de e-mail configurado.',
+    invitationNotFound: 'Convite não encontrado ou expirado.',
+    publicUrlNotConfigured:
+      'A instância não tem um endereço público configurado. Defina DATABASUS_URL para enviar links de convite por e-mail.',
     adminEmailMissing:
       'Sua conta não tem um endereço de e-mail válido para receber o e-mail de teste.',
     invalidRequest:
@@ -193,8 +197,6 @@ export const pt: typeof en = {
       'A verificação humana falhou. Conclua a verificação e tente novamente.',
     emailNotFound: 'Nenhuma conta foi encontrada com este e-mail. Confira o endereço.',
     passwordIncorrect: 'A senha está incorreta.',
-    registrationIncomplete:
-      'O cadastro não foi concluído. Cadastre-se com este e-mail para aceitar o convite.',
     passwordNotSet: 'Esta conta não tem senha.',
     passwordNotSetGoogle: 'Esta conta não tem senha. Entre com o Google.',
     passwordNotSetGithub: 'Esta conta não tem senha. Entre com o GitHub.',
@@ -304,12 +306,12 @@ export const pt: typeof en = {
     externalRegistrations: {
       title: 'Permitir registros externos',
       description:
-        'Quando ativado, novos usuários podem criar uma conta no Databasus por conta própria. Quando desativado, só é possível se registrar por convite',
+        'Desativado por padrão. Quando ativado, qualquer pessoa pode criar uma conta na tela de login. Quando desativado, pessoas novas entram por links de convite criados pelos administradores dos espaços de trabalho.',
     },
     memberInvitations: {
       title: 'Permitir convites de membros',
       description:
-        'Quando ativado, os membros podem convidar novos usuários para o Databasus. Quando desativado, só os administradores podem convidar.',
+        'Quando ativado, administradores de espaços de trabalho que não administram a instância podem criar links de convite. Quando desativado, só os administradores da instância podem convidar pessoas novas.',
     },
     memberWorkspaceCreation: {
       title: 'Membros podem criar espaços de trabalho',
@@ -359,6 +361,8 @@ export const pt: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
+      files: 'Arquivos',
     },
     sslModes: {
       disable: 'Desativado',
@@ -454,6 +458,7 @@ export const pt: typeof en = {
       clientKey: 'Chave do cliente',
       serverCaCertificate: 'Certificado CA do servidor',
       includeSchemas: 'Incluir schemas',
+      includeTables: 'Incluir tabelas',
       excludeTables: 'Ignorar tabelas',
       excludeWholeTables: 'Ignorar tabelas inteiras',
       excludeTableData: 'Ignorar dados de tabelas',
@@ -501,6 +506,9 @@ export const pt: typeof en = {
       },
       cpuCountTooltip:
         'Quantos núcleos de CPU usar no backup e na restauração. Valores maiores podem acelerar essas operações, mas consomem mais recursos.',
+      includeTablesPlaceholder: 'Todas as tabelas (padrão)',
+      includeTablesTooltip:
+        "Somente estas tabelas e views entram no backup. Deixe vazio para fazer backup do banco inteiro. Os nomes precisam coincidir exatamente, incluindo maiúsculas e minúsculas; padrões não são aceitos. As tabelas listadas em 'Ignorar tabelas' ficam de fora. Procedures, funções e eventos continuam no backup para o banco inteiro. Uma view só é restaurada se as tabelas de base dela também estiverem na lista. Você pode colar uma lista separada por vírgulas ou quebras de linha.",
       excludeTablesPlaceholder: 'Nenhuma tabela ignorada',
       excludeTablesTooltip:
         'Nomes das tabelas que ficam fora do backup. Você pode colar uma lista separada por vírgulas ou quebras de linha.',
@@ -556,6 +564,84 @@ export const pt: typeof en = {
     },
     show: {
       galeraDisableSkipped: 'Não desativar na restauração',
+    },
+    sqlite: {
+      filePath: 'Arquivo do banco de dados',
+      filePathTooltip:
+        'O caminho absoluto do arquivo do banco de dados SQLite no servidor. O usuário SSH precisa conseguir lê-lo e, no modo WAL, também os arquivos -wal e -shm.',
+      hostTooltip:
+        'O servidor que guarda o arquivo do banco de dados. O Databasus entra por SSH e copia o arquivo com um programa próprio, então o servidor não precisa do sqlite3. Servidores Linux com amd64 e arm64 são suportados.',
+    },
+    files: {
+      hostTooltip:
+        'O servidor que guarda os arquivos. O Databasus entra por SSH e os lê via SFTP, então o servidor não precisa de nenhum programa extra.',
+      paths: {
+        label: 'Caminhos',
+        tooltip:
+          'Caminhos absolutos dos arquivos e pastas para backup. Uma pasta entra no backup com todo o conteúdo. Você pode colar vários caminhos, um por linha.',
+        add: 'Adicionar caminho',
+        remove: 'Remover o caminho {{number}}',
+        rowLabel: 'Caminho {{number}}',
+        mustBeAbsolute: 'O caminho deve ser absoluto e começar com /',
+      },
+      patterns: {
+        label: 'Excluir',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dependências JavaScript, reinstaladas pelo npm',
+          git: 'Histórico do repositório Git',
+          log: 'Arquivos de log',
+          cache: 'Caches de aplicativos',
+          tmp: 'Arquivos temporários',
+          pycache: 'Arquivos Python compilados',
+        },
+        help: {
+          open: 'Como funcionam os padrões de exclusão',
+          title: 'Padrões de exclusão',
+          name: 'Um nome sem barra corresponde a um arquivo ou pasta com esse nome em qualquer lugar: node_modules, *.log. Um * substitui quaisquer caracteres, e um ? substitui um.',
+          wholePath:
+            'Um padrão que começa com / corresponde a um caminho completo: /srv/app/cache.',
+          anySegments:
+            'Em um caminho completo, ** corresponde a qualquer número de pastas: /srv/**/cache.',
+          caseSensitive:
+            'Os padrões diferenciam maiúsculas de minúsculas. Uma pasta excluída fica de fora com todo o conteúdo.',
+        },
+        problems: {
+          tooLong: 'O padrão tem mais de 1024 bytes',
+          controlCharacter: 'O padrão contém um caractere de controle',
+          reservedCharacter: 'Os caracteres [ e \\ não são aceitos em padrões',
+          relativeWithSlash:
+            'Um padrão com barra deve começar com /. Escreva {{name}} para excluir esse nome em qualquer lugar, ou um caminho completo como {{wholePath}}',
+          anySegmentsInName: '** só funciona em um caminho completo que começa com /',
+          anySegmentsNotWhole: '** deve ocupar um trecho inteiro do caminho, como /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Contagem de arquivos',
+        running: 'Contando arquivos...',
+        stop: 'Parar',
+        scanAgain: 'Contar de novo',
+        stopped: 'A contagem foi interrompida, então estes números estão incompletos.',
+        failed: 'A contagem falhou',
+        labels: {
+          files: 'Arquivos',
+          size: 'Tamanho',
+          reading: 'Lendo',
+        },
+        result: {
+          toBackUp: 'No backup',
+          files: 'Arquivos',
+          excluded: 'Excluído',
+          excludedFiles: 'Arquivos excluídos',
+          excludedFolders: 'Pastas excluídas',
+          unmatchedPatterns:
+            'Estes padrões não correspondem a nada. Verifique se há erros de digitação:',
+          unreadableTitle: 'Sem acesso de leitura: {{count}}',
+          unreadableHint:
+            'O backup vai falhar nestes itens. Dê permissão de leitura ao usuário SSH ou exclua-os.',
+          excludeUnreadable: 'Excluí-los',
+        },
+      },
     },
     sshTunnel: {
       authTypes: {
@@ -702,6 +788,69 @@ export const pt: typeof en = {
             'Falta o nome do banco de dados na string de conexão. Use dbname=database',
           parseFailed: 'Não foi possível interpretar a string de conexão libpq',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Não foi possível conectar ao servidor SSH',
+        hint: 'Confira o host e a porta SSH e se o servidor aceita conexões do Databasus.',
+      },
+      badCredentials: {
+        step: 'O servidor SSH recusou o login',
+        hint: 'Confira o usuário SSH e a senha ou a chave privada dele.',
+      },
+      hostPlatformUnsupported: {
+        step: 'A plataforma do servidor não é suportada',
+        hint: 'O Databasus só faz backup de SQLite em servidores Linux com processadores amd64 ou arm64.',
+      },
+      readerNotStarted: {
+        step: 'O Databasus não conseguiu executar o leitor no servidor',
+        hint: 'O Databasus coloca um pequeno programa no diretório home do usuário SSH e o executa de lá. Confira se o diretório aceita gravação e não está montado com noexec.',
+      },
+      fileNotFound: {
+        step: 'O arquivo do banco de dados não foi encontrado',
+        hint: 'Confira o caminho. Ele precisa ser absoluto e apontar para o próprio arquivo do banco de dados.',
+      },
+      fileNotReadable: {
+        step: 'O usuário SSH não consegue ler o arquivo do banco de dados',
+        hint: 'Dê ao usuário SSH permissão de leitura no arquivo ou entre com o usuário da aplicação dona dele.',
+      },
+      walShmNotAccessible: {
+        step: 'O usuário SSH não consegue ler o arquivo -wal ou -shm',
+        hint: 'O banco de dados está no modo WAL, então para lê-lo também é preciso permissão de leitura nos arquivos -wal e -shm. Entre com o usuário da aplicação ou ative o bit setgid no diretório do banco para que esses arquivos recebam o grupo dele.',
+      },
+      notSqliteDatabase: {
+        step: 'O arquivo não é um banco de dados SQLite',
+        hint: 'Confira se o caminho aponta para um arquivo de banco de dados SQLite 3, e não para um backup, um journal ou outro arquivo.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Não foi possível conectar ao servidor SSH',
+        hint: 'Verifique o host e a porta SSH, e se o servidor aceita conexões do Databasus.',
+      },
+      badCredentials: {
+        step: 'O servidor SSH recusou o login',
+        hint: 'Verifique o usuário SSH e a senha ou chave privada dele.',
+      },
+      sftpUnavailable: {
+        step: 'O servidor não oferece SFTP',
+        hint: 'Ative o subsistema SFTP do servidor SSH, por exemplo a linha Subsystem sftp do sshd_config.',
+      },
+      fileNotFound: {
+        step: 'Um caminho não foi encontrado',
+        hint: 'Verifique se cada caminho é absoluto e existe no servidor.',
+      },
+      fileNotReadable: {
+        step: 'O usuário SSH não consegue ler um caminho',
+        hint: 'Dê ao usuário SSH permissão de leitura no caminho, ou entre com um usuário que a tenha.',
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Use MongoDB para este banco de dados',
+        summary:
+          'Este banco de dados usa o DocumentDB, que guarda coleções do MongoDB dentro do PostgreSQL. Um backup do PostgreSQL não consegue restaurar essas coleções, então adicione o banco de dados ao Databasus como MongoDB, usando o endereço do gateway compatível com MongoDB que fica na frente dele.',
       },
     },
     physicalConnectionErrors: {
@@ -927,30 +1076,58 @@ export const pt: typeof en = {
         role: 'Papel',
         joined: 'Entrou em',
         actions: 'Ações',
-        email: 'Endereço de e-mail',
-        emailPlaceholder: 'Digite o endereço de e-mail',
+        user: 'Usuário',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Adicionar membro',
+        button: 'Adicionar',
+        mode: 'Forma de adicionar',
+        existingUser: 'Usuário existente',
+        invite: 'Convidar',
         title: 'Adicionar membro',
         submit: 'Adicionar membro',
         emailRequired: 'O e-mail é obrigatório',
-        hint: 'Se o usuário já tiver conta, ele será adicionado diretamente. Caso contrário, receberá um convite.',
+        hint: 'Adicione um usuário que já tenha uma conta nesta instância.',
+        inviteInstead: 'Nenhum usuário encontrado. <inviteLink>Convidar por link</inviteLink>',
         added: 'Membro adicionado',
       },
-      invited: {
-        title: 'Usuário convidado',
-        sentTo: 'Convite enviado para {{email}}',
-        description:
-          'O usuário ainda não está no sistema, mas já foi convidado para o espaço de trabalho. Quando ele se registrar com esse e-mail, vai se tornar membro do espaço de trabalho automaticamente.',
-      },
-      invitedMark: 'Convidado',
       roleChanged: 'Papel do membro atualizado',
       remove: {
         tooltip: 'Remover membro',
         title: 'Remover membro',
         question: 'Tem certeza de que deseja remover "{{email}}" deste espaço de trabalho?',
         removed: 'Membro "{{email}}" removido',
+      },
+      invitations: {
+        mark: 'Convite',
+        expires: 'Expira {{time}}',
+        revoke: {
+          title: 'Revogar convite',
+          question: 'Revogar o convite de "{{name}}"? O link deixará de funcionar.',
+          confirm: 'Revogar',
+          tooltip: 'Revogar convite',
+          revoked: 'Convite revogado',
+        },
+        dialog: {
+          hint: 'Crie um link de uso único para uma pessoa que ainda não tem conta.',
+          name: 'Nome temporário',
+          namePlaceholder: 'João',
+          nameRequired: 'Informe um nome',
+          nameHint: 'Aparece na lista de membros até a pessoa se cadastrar com o próprio nome.',
+          sendEmail: 'Enviar o convite por e-mail',
+          recipient: 'Destinatário',
+          emailHint: 'A pessoa pode se cadastrar com qualquer e-mail.',
+          submit: 'Criar link',
+        },
+        created: {
+          title: 'Link de convite',
+          shownOnce:
+            'Copie o link agora: ele aparece só uma vez. Ele serve para um cadastro em até 3 dias.',
+          link: 'Link de convite',
+          emailSent: 'O convite foi enviado para {{email}}.',
+          emailFailed: 'Não foi possível enviar o e-mail. Envie o link você mesmo.',
+          copyFailed: 'Não foi possível copiar o link. Selecione e copie manualmente.',
+        },
       },
     },
     transferOwnership: {
@@ -1002,6 +1179,8 @@ export const pt: typeof en = {
       title: 'Entrar',
       submit: 'Entrar',
       noAccount: 'Não tem uma conta? <signUpLink>Crie uma</signUpLink>',
+      emailNotFound:
+        'Nenhuma conta foi encontrada com este e-mail. Verifique-o ou <docsLink>veja como encontrar sua conta</docsLink>.',
       forgotPassword: 'Esqueceu a senha?',
       setPassword: 'Definir uma senha',
       passwordRecoveryHint: 'Use a recuperação de senha para definir uma.',
@@ -1033,6 +1212,12 @@ export const pt: typeof en = {
         'Esta instância exige um aplicativo autenticador para entrar. Conecte um agora para continuar.',
       submit: 'Confirmar',
       backToSignIn: 'Voltar para o login',
+    },
+    invitation: {
+      title: 'Entrar no espaço de trabalho {{workspaceName}}',
+      notFound: 'Convite não encontrado ou expirado',
+      askForNewLink: 'Peça um novo link à pessoa que convidou você.',
+      toSignIn: 'Ir para o login',
     },
     signUp: {
       title: 'Criar conta',
@@ -1069,7 +1254,27 @@ export const pt: typeof en = {
       saveChanges: 'Salvar alterações',
       noChanges: 'Não há alterações para salvar',
       updated: 'Perfil atualizado',
-      logout: 'Sair',
+      signOut: 'Sair',
+      devices: {
+        title: 'Dispositivos',
+        thisDevice: 'Este dispositivo',
+        signedInAt: 'Entrou em {{date}}',
+        activeNow: 'Ativo agora',
+        activeAgo: 'Ativo {{relativeTime}}',
+        signOutEverywhere: 'Sair de todos os dispositivos',
+        signOutEverywhereTitle: 'Sair de todos os dispositivos?',
+        signOutEverywhereDescription:
+          'Você precisará entrar novamente em cada dispositivo, incluindo este.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Outro dispositivo',
+        },
+      },
       changePassword: {
         title: 'Alterar senha',
         newPasswordPlaceholder: 'Digite a nova senha',
@@ -1159,6 +1364,8 @@ export const pt: typeof en = {
       afterBackup: 'Após o backup',
       afterBackupHint:
         'Roda automaticamente após cada backup bem-sucedido. Se houver verificações pendentes na fila, elas são canceladas para que a fila não cresça sem parar quando os backups forem mais rápidos que as verificações.',
+      afterBackupKinds: 'Tipos de backup',
+      afterBackupKindsRequired: 'Escolha pelo menos um tipo de backup',
       notifications: 'Notificações',
       noNotifications: 'Nenhuma',
     },
@@ -1173,10 +1380,19 @@ export const pt: typeof en = {
       attempt: 'tentativa {{attempt}}',
       restoreDuration: 'restauração: {{duration}}',
       durationTooltip: 'Tempo de restauração + verificação informado pelo agente.',
+      walRange: 'Intervalo de WAL',
+      restoredTo: 'Restaurado para {{time}}',
+      databaseCount: 'Bancos de dados: {{count}}',
+      checksums: {
+        verified: 'Checksums de dados verificados',
+        disabledOnSource:
+          'Os checksums de dados estão desativados na origem e não foram verificados',
+      },
       fields: {
         createdAt: 'Criada em',
         trigger: 'Execução',
         duration: 'Duração',
+        restoredCluster: 'Cluster restaurado',
         actions: 'Ações',
       },
       actions: {
@@ -1210,6 +1426,9 @@ export const pt: typeof en = {
           schemas: 'Schemas',
           tables: 'Tabelas',
           pgRestoreExitCode: 'Código de saída do pg_restore',
+          restoredToAt: 'Restaurado para',
+          databases: 'Bancos de dados',
+          checksums: 'Checksums de dados',
         },
         tableStats: {
           title: 'Linhas por tabela',
@@ -1643,6 +1862,9 @@ export const pt: typeof en = {
         sizeTooltip:
           'Em cima: o tamanho do arquivo de backup compactado que de fato fica no armazenamento (local, S3, Google Drive, etc.). Embaixo, em cinza: o tamanho original do banco de dados, sem compactação, no momento do backup. Os backups costumam ficar cerca de 5 vezes menores.',
         databaseSize: '{{size}} (tamanho do BD)',
+        filesSize: '{{size}} sem compressão',
+        filesSizeTooltip:
+          'Em cima: o arquivo compactado que guardamos no armazenamento (local, S3 etc.). Embaixo (em cinza): o tamanho dos arquivos antes da compressão. Mídia e arquivos já compactados quase não diminuem.',
         deleteConfirmation: 'Tem certeza de que deseja excluir este backup?',
         actions: {
           restore: 'Restaurar a partir do backup',
@@ -1657,6 +1879,10 @@ export const pt: typeof en = {
               'Baixar o arquivo de backup. Ele pode ser restaurado manualmente com o cliente mariadb (dump SQL)',
             mongodb:
               'Baixar o arquivo de backup. Ele pode ser restaurado manualmente com o mongorestore (formato archive)',
+            sqlite:
+              'Baixar o arquivo do banco de dados. Para restaurá-lo, pare a aplicação e coloque o arquivo baixado no lugar do arquivo do banco dela',
+            files:
+              'Baixar o arquivo .tar.gz. O Windows 11 e o macOS o abrem com as ferramentas nativas; no Linux, extraia com tar -xzf como root para manter donos e permissões',
             other: 'Baixar o arquivo de backup',
           },
         },
@@ -1751,6 +1977,19 @@ export const pt: typeof en = {
           'Excluir este backup completo remove toda a cadeia dele (todos os incrementais que dependem dele). Esta ação não pode ser desfeita. Continuar?',
         deleteIncrementalConfirmation:
           'Excluir este backup incremental remove todos os incrementais posteriores que dependem dele. Esta ação não pode ser desfeita. Continuar?',
+        actions: {
+          verifyRestore:
+            'Verificar a restauração: coloca na fila um agente que restaura este backup em um cluster temporário e o verifica',
+        },
+        verifyRestore: {
+          title: 'Verificar a restauração?',
+          description:
+            'Um agente vai restaurar este backup com a sua cadeia em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. Isso pode levar algum tempo, dependendo do tamanho do backup. <docsLink>Como funciona?</docsLink>',
+          walDescription:
+            'Um agente vai restaurar o cluster para o último momento restaurável deste intervalo de WAL em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. A última transação do intervalo não faz parte desse momento. <docsLink>Como funciona?</docsLink>',
+          queue: 'Colocar na fila',
+          queued: 'Verificação de restauração na fila',
+        },
       },
       config: {
         fullBackupCadence: 'Frequência dos backups completos',
@@ -1961,7 +2200,7 @@ export const pt: typeof en = {
             whatHappened:
               'O Databasus parou de receber alterações porque o endereço leva a outro cluster PostgreSQL. Os backups existentes são preservados.',
             whatToDo:
-              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado.',
+              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado. Um cluster de outra versão principal do PostgreSQL com suporte, como um atualizado com pg_upgrade, é adotado automaticamente.',
           },
           streamingStopped: {
             title: 'O salvamento parou',
@@ -2400,7 +2639,7 @@ export const pt: typeof en = {
     title: 'Chave mestra',
     open: 'Baixar a chave mestra',
     description:
-      'O Databasus criptografa os backups com esta chave. Se você perder este servidor, vai precisar da chave para descriptografar seus backups, inclusive o backup do próprio Databasus',
+      'O Databasus criptografa os backups com esta chave. Se você perder este servidor, vai precisar da chave para descriptografar seus backups (inclusive o backup do próprio Databasus)',
     loading: 'Obtendo a chave…',
     copy: 'Copiar',
     copied: 'Copiada',
@@ -2588,6 +2827,7 @@ export const pt: typeof en = {
       secretKey: 'Chave secreta',
       endpoint: 'Endpoint',
       folderPrefix: 'Prefixo da pasta',
+      subPath: 'Subcaminho',
       prefix: 'Prefixo',
       blobPrefix: 'Prefixo dos blobs',
       virtualHost: 'Host virtual',
@@ -2610,7 +2850,12 @@ export const pt: typeof en = {
       remotePathTooltip: 'Caminho do diretório remoto onde os backups serão guardados (opcional)',
       local: {
         sameMachineWarning:
-          'O armazenamento local guarda os backups na mesma máquina que o Databasus. Se essa máquina falhar, os backups se perdem com ela, e eles também podem encher o disco. Use um armazenamento em nuvem, como o S3',
+          'Os backups ficam na máquina do Databasus e se perdem se ela falhar. Recomendamos um armazenamento em nuvem, como o S3',
+        subPathTooltip:
+          "Pasta opcional dentro da pasta de dados para os backups deste armazenamento (por exemplo, 'nfs/team-a'). Não pode ser alterada depois da criação (caso contrário, os backups serão perdidos).",
+        folderHint: 'Os backups ficam em <folder/>',
+        mountHint:
+          'Para mantê-los em outro disco, monte esse disco nesta pasta. Caso contrário, eles ficam no disco do Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Como usar com o Cloudflare R2?',

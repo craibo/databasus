@@ -42,6 +42,7 @@ type settingsRow struct {
 	Database      *string                    `gorm:"column:database"`
 	IsHTTPS       bool                       `gorm:"column:is_https"`
 	SSHTunnel     providers.SSHTunnelColumns `gorm:"embedded;embeddedPrefix:ssh_"`
+	IncludeTables pq.StringArray             `gorm:"column:include_tables;type:text[]"`
 	ExcludeTables pq.StringArray             `gorm:"column:exclude_tables;type:text[]"`
 	Privileges    pq.StringArray             `gorm:"column:privileges;type:text[]"`
 }
@@ -76,6 +77,7 @@ func (r *settingsRepository) Upsert(ctx context.Context, databaseID uuid.UUID, s
 		Database:      &mysqlSettings.Database,
 		IsHTTPS:       mysqlSettings.IsHTTPS,
 		SSHTunnel:     sshTunnelColumns,
+		IncludeTables: namelist.NormalizeUniqueNames(mysqlSettings.IncludeTables),
 		ExcludeTables: namelist.NormalizeUniqueNames(mysqlSettings.ExcludeTables),
 		Privileges:    namelist.NormalizeUniqueNames(mysqlSettings.Privileges),
 	}
@@ -118,10 +120,23 @@ func (r *settingsRepository) ListByDatabaseIDs(
 			Database:      databaseName,
 			IsHTTPS:       row.IsHTTPS,
 			SSHTunnel:     row.SSHTunnel.ToSettings(),
+			IncludeTables: row.IncludeTables,
 			ExcludeTables: row.ExcludeTables,
 			Privileges:    row.Privileges,
 		}
 	}
 
 	return settingsByDatabaseID, nil
+}
+
+func (r *settingsRepository) UpdateVersion(ctx context.Context, update providers.VersionUpdate) (bool, error) {
+	result := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_mysql SET version = ? WHERE database_id = ? AND version = ?",
+		update.DetectedVersion, update.DatabaseID, update.RecordedVersion,
+	)
+	if result.Error != nil {
+		return false, fmt.Errorf("update the MySQL version: %w", result.Error)
+	}
+
+	return result.RowsAffected > 0, nil
 }

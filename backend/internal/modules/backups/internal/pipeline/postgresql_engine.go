@@ -15,7 +15,7 @@ import (
 )
 
 type postgresqlEngine struct {
-	databases      connectionSettingsReader
+	databases      sourceDatabases
 	clientToolsDir string
 	tempDir        string
 }
@@ -26,6 +26,10 @@ func (e *postgresqlEngine) GetStoredCompression() storedCompression {
 
 func (e *postgresqlEngine) GetFileExtension() string {
 	return ".dump"
+}
+
+func (e *postgresqlEngine) IsDecompressedOnDownload() bool {
+	return false
 }
 
 func (e *postgresqlEngine) OpenDumpSource(
@@ -40,7 +44,28 @@ func (e *postgresqlEngine) OpenDumpSource(
 		return nil, err
 	}
 
-	return openPostgresqlDumpSource(ctx, connectionSettings, pgshared.ClientTools{Root: e.clientToolsDir}, logger)
+	dumpSource, err := openPostgresqlDumpSource(
+		ctx,
+		connectionSettings,
+		pgshared.ClientTools{Root: e.clientToolsDir},
+		logger,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	err = recordVersionChange(ctx, e.databases, databases.DetectedVersionChange{
+		DatabaseID:      databaseID,
+		RecordedVersion: string(connectionSettings.Version),
+		DetectedVersion: dumpSource.GetDatabaseVersion(),
+	}, logger)
+	if err != nil {
+		dumpSource.Close()
+
+		return nil, err
+	}
+
+	return dumpSource, nil
 }
 
 func (e *postgresqlEngine) OpenRestoreTarget(
@@ -77,11 +102,20 @@ func (e *postgresqlEngine) OpenRestoreTarget(
 		return nil, &TargetConnectionError{Err: err}
 	}
 
-	if pgshared.IsBackupVersionHigherThanRestoreVersion(sourceSettings.Version, targetVersion) {
+	backupVersion := pgshared.Version(spec.backupVersion)
+
+	isDowngrade, err := pgshared.IsBackupVersionHigherThanRestoreVersion(backupVersion, targetVersion)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
+	if isDowngrade {
 		tunnel.Close()
 
 		return nil, fmt.Errorf("%w: the backup is of PostgreSQL %s and the target runs PostgreSQL %s",
-			ErrTargetVersionTooOld, sourceSettings.Version, targetVersion)
+			ErrTargetVersionTooOld, backupVersion, targetVersion)
 	}
 
 	return &postgresqlRestoreSink{
@@ -121,12 +155,33 @@ func openPostgresqlDumpSource(
 		return nil, err
 	}
 
+	// The dump follows the version the server reports now rather than the recorded one, so a server
+	// upgraded or downgraded since the database was saved gets the client designated for it. A
+	// version the product does not serve fails the backup with the connection test's reason.
+	detectedVersion, err := tunnel.GetSource().DetectVersion(ctx, logger)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
+	// Checked before the storage stream opens, so a refused backup leaves no file behind. A
+	// database saved before it held DocumentDB collections reaches this point without a refused save.
+	dumpFilter := connectionSettings.GetDumpFilter()
+
+	err = tunnel.GetSource().ValidateNoDocumentDBCollections(ctx, logger, dumpFilter)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
 	return &postgresqlDumpSource{
 		tunnel:     tunnel,
-		dumpFilter: connectionSettings.GetDumpFilter(),
+		dumpFilter: dumpFilter,
 		spec: pglogical.DumpSpec{
 			ClientTools:      clientTools,
-			Version:          connectionSettings.Version,
+			Version:          detectedVersion,
 			IncludeSchemas:   connectionSettings.IncludeSchemas,
 			ExcludeTables:    connectionSettings.ExcludeTables,
 			ExcludeTableData: connectionSettings.ExcludeTableData,
@@ -192,8 +247,12 @@ func (s *postgresqlDumpSource) GetTimescaleDBVersion(ctx context.Context) string
 	return timescaleDBVersion
 }
 
-func (s *postgresqlDumpSource) Dump(ctx context.Context, output io.Writer) error {
-	return s.tunnel.GetSource().Dump(ctx, s.spec, output)
+func (s *postgresqlDumpSource) GetDatabaseVersion() string {
+	return string(s.spec.Version)
+}
+
+func (s *postgresqlDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {
+	return getDumpResultUnmeasured(), s.tunnel.GetSource().Dump(ctx, s.spec, output)
 }
 
 func (s *postgresqlDumpSource) Close() {

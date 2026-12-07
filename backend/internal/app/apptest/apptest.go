@@ -50,6 +50,7 @@ type App struct {
 	physicalRunner            *background.Runner
 	physicalBackupStopTimeout time.Duration
 	recoveryStateDirectory    string
+	isRegistrationKeptClosed  bool
 }
 
 // backupRunsWaitTimeout bounds the wait for the backup runs a test leaves behind; a run whose context
@@ -70,15 +71,18 @@ func New(tb testing.TB, options ...Option) *App {
 		isGoogleEnabled:                   false,
 		isRecoveryPublished:               false,
 		isEveryStorageDatabasusBackupKept: false,
+		isRegistrationKeptClosed:          false,
 		publicURL:                         "",
 		clientToolsDir:                    "",
 		agentBinariesDir:                  "",
+		sqliteReaderBuildsDir:             "",
 		logSink:                           nil,
 		walStreamTimings:                  nil,
 		storageWriteIncidentTimings:       nil,
 		storageFileTimings:                nil,
 		inspectDisk:                       nil,
 		notificationDeliveryTimeout:       0,
+		fileScanTimeLimit:                 0,
 		// A test never reaches the real Slack or Telegram: an unset address points at a host that
 		// does not resolve.
 		notifierEndpoints: NotifierEndpoints{
@@ -180,11 +184,19 @@ func New(tb testing.TB, options ...Option) *App {
 		environment.AgentBinariesDir = applied.agentBinariesDir
 	}
 
+	if applied.sqliteReaderBuildsDir != "" {
+		environment.SqliteReaderBuildsDir = applied.sqliteReaderBuildsDir
+	}
+
 	if applied.telemetryReceiverURL != "" {
 		environment.ExternalEndpoints.TelemetryReceiverURL = applied.telemetryReceiverURL
 	}
 	environment.ExternalEndpoints.SlackPostMessageURL = applied.notifierEndpoints.SlackPostMessageURL
 	environment.ExternalEndpoints.TelegramBotAPIURL = applied.notifierEndpoints.TelegramBotAPIURL
+
+	if applied.fileScanTimeLimit > 0 {
+		environment.FileScanTimeLimit = applied.fileScanTimeLimit
+	}
 
 	if applied.notificationDeliveryTimeout > 0 {
 		environment.NotificationDeliveryTimeout = applied.notificationDeliveryTimeout
@@ -252,6 +264,7 @@ func New(tb testing.TB, options ...Option) *App {
 		physicalRunner:            nil,
 		physicalBackupStopTimeout: applied.physicalBackupStopTimeout,
 		recoveryStateDirectory:    appConfig.RecoveryStateDirectory,
+		isRegistrationKeptClosed:  applied.isRegistrationKeptClosed,
 	}
 	if applied.isPhysicalBackupLoopsEnabled {
 		testApp.startPhysicalLoops(tb)
@@ -406,6 +419,9 @@ func (a *App) RestartModules(tb testing.TB) {
 	if err := a.app.WaitForBackupRuns(waitCtx); err != nil {
 		tb.Fatalf("wait for the backup runs of the test application: %v", err)
 	}
+	if err := a.app.WaitForFileScans(waitCtx); err != nil {
+		tb.Fatalf("wait for the file scans of the test application: %v", err)
+	}
 	if err := a.app.WaitForNotificationDeliveries(waitCtx); err != nil {
 		tb.Fatalf("wait for notification deliveries before restarting modules: %v", err)
 	}
@@ -470,6 +486,10 @@ func (a *App) Stop(tb testing.TB) {
 	defer cancelWait()
 	if err := a.app.WaitForBackupRuns(waitCtx); err != nil {
 		tb.Errorf("wait for the backup runs of the test application: %v", err)
+	}
+
+	if err := a.app.WaitForFileScans(waitCtx); err != nil {
+		tb.Errorf("wait for the file scans of the test application: %v", err)
 	}
 
 	if err := a.app.WaitForNotificationDeliveries(waitCtx); err != nil {

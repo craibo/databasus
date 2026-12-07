@@ -5,12 +5,15 @@ import (
 
 	"github.com/google/uuid"
 
+	filesengine "databasus-backend/internal/engines/files"
 	"databasus-backend/internal/engines/mariadb"
 	"databasus-backend/internal/engines/mongodb"
 	"databasus-backend/internal/engines/mysql"
+	"databasus-backend/internal/engines/mysqlfamily"
 	pglogical "databasus-backend/internal/engines/postgresql/logical"
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 )
 
 // ConnectionSettings are the decrypted settings of one database with the options of its type, for
@@ -86,9 +89,9 @@ func (s PostgresqlPhysicalConnectionSettings) GetSystemIdentifierUint64() uint64
 type MysqlConnectionSettings struct {
 	DatabaseID uuid.UUID
 	// Engine carries the password and the tunnel secrets in clear text.
-	Engine        mysql.Settings
-	Version       mysql.Version
-	ExcludeTables []string
+	Engine         mysql.Settings
+	Version        mysql.Version
+	TableSelection mysqlfamily.TableSelection
 	// Privileges are the backup privileges the account held at the last save.
 	Privileges []string
 }
@@ -100,9 +103,9 @@ func (MysqlConnectionSettings) GetType() Type {
 type MariadbConnectionSettings struct {
 	DatabaseID uuid.UUID
 	// Engine carries the password and the tunnel secrets in clear text.
-	Engine        mariadb.Settings
-	Version       mariadb.Version
-	ExcludeTables []string
+	Engine         mariadb.Settings
+	Version        mariadb.Version
+	TableSelection mysqlfamily.TableSelection
 	// Privileges are the backup privileges the account held at the last save.
 	Privileges          []string
 	IsExcludeEvents     bool
@@ -124,6 +127,26 @@ type MongodbConnectionSettings struct {
 
 func (MongodbConnectionSettings) GetType() Type {
 	return TypeMongodb
+}
+
+type SqliteConnectionSettings struct {
+	DatabaseID uuid.UUID
+	// Engine carries the SSH secrets in clear text.
+	Engine sqliteengine.Settings
+}
+
+func (SqliteConnectionSettings) GetType() Type {
+	return TypeSqlite
+}
+
+type FilesConnectionSettings struct {
+	DatabaseID uuid.UUID
+	// Engine carries the SSH secrets in clear text.
+	Engine filesengine.Settings
+}
+
+func (FilesConnectionSettings) GetType() Type {
+	return TypeFiles
 }
 
 // CastConnectionSettings returns connection settings as the type S of one provider, so a caller

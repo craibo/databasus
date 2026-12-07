@@ -31,6 +31,12 @@ func NewDatabaseSettings(t *testing.T, settings any) apiclient.DatabaseSettings 
 	case apiclient.MongodbSettings:
 		typedSettings.Type = apiclient.MongodbSettingsTypeMONGODB
 		err = databaseSettings.FromMongodbSettings(typedSettings)
+	case apiclient.SqliteSettings:
+		typedSettings.Type = apiclient.SqliteSettingsTypeSQLITE
+		err = databaseSettings.FromSqliteSettings(typedSettings)
+	case apiclient.FilesSettings:
+		typedSettings.Type = apiclient.FilesSettingsTypeFILES
+		err = databaseSettings.FromFilesSettings(typedSettings)
 	default:
 		t.Fatalf("unsupported database settings %T", settings)
 	}

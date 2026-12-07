@@ -438,6 +438,42 @@ func (e PostgresqlSslMode) Valid() bool {
 	}
 }
 
+// Defines values for PostgresqlVersion.
+const (
+	PostgresqlVersionN12 PostgresqlVersion = "12"
+	PostgresqlVersionN13 PostgresqlVersion = "13"
+	PostgresqlVersionN14 PostgresqlVersion = "14"
+	PostgresqlVersionN15 PostgresqlVersion = "15"
+	PostgresqlVersionN16 PostgresqlVersion = "16"
+	PostgresqlVersionN17 PostgresqlVersion = "17"
+	PostgresqlVersionN18 PostgresqlVersion = "18"
+	PostgresqlVersionN19 PostgresqlVersion = "19"
+)
+
+// Valid indicates whether the value is a known member of the PostgresqlVersion enum.
+func (e PostgresqlVersion) Valid() bool {
+	switch e {
+	case PostgresqlVersionN12:
+		return true
+	case PostgresqlVersionN13:
+		return true
+	case PostgresqlVersionN14:
+		return true
+	case PostgresqlVersionN15:
+		return true
+	case PostgresqlVersionN16:
+		return true
+	case PostgresqlVersionN17:
+		return true
+	case PostgresqlVersionN18:
+		return true
+	case PostgresqlVersionN19:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeAdminEmailMissing           ProblemCode = "admin_email_missing"
@@ -463,6 +499,7 @@ const (
 	ProblemCodeInternal                    ProblemCode = "internal"
 	ProblemCodeInvalidRequest              ProblemCode = "invalid_request"
 	ProblemCodeInvalidResetCode            ProblemCode = "invalid_reset_code"
+	ProblemCodeInvitationNotFound          ProblemCode = "invitation_not_found"
 	ProblemCodeNoExtendableChain           ProblemCode = "no_extendable_chain"
 	ProblemCodeNoRestorableBackup          ProblemCode = "no_restorable_backup"
 	ProblemCodeNotFound                    ProblemCode = "not_found"
@@ -479,11 +516,11 @@ const (
 	ProblemCodePendingSignInNotResendable  ProblemCode = "pending_sign_in_not_resendable"
 	ProblemCodePendingSignInNotUsable      ProblemCode = "pending_sign_in_not_usable"
 	ProblemCodePermissionDenied            ProblemCode = "permission_denied"
+	ProblemCodePublicUrlNotConfigured      ProblemCode = "public_url_not_configured"
 	ProblemCodeRateLimited                 ProblemCode = "rate_limited"
 	ProblemCodeRecoveryIncompatible        ProblemCode = "recovery_incompatible"
 	ProblemCodeRecoveryNotReady            ProblemCode = "recovery_not_ready"
 	ProblemCodeRegistrationClosed          ProblemCode = "registration_closed"
-	ProblemCodeRegistrationIncomplete      ProblemCode = "registration_incomplete"
 	ProblemCodeSecondFactorInvalid         ProblemCode = "second_factor_invalid"
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
@@ -494,6 +531,7 @@ const (
 	ProblemCodeTooManyWrongCodes           ProblemCode = "too_many_wrong_codes"
 	ProblemCodeUnauthenticated             ProblemCode = "unauthenticated"
 	ProblemCodeUserDeactivated             ProblemCode = "user_deactivated"
+	ProblemCodeUserNotFound                ProblemCode = "user_not_found"
 	ProblemCodeWorkspaceNotEmpty           ProblemCode = "workspace_not_empty"
 )
 
@@ -546,6 +584,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalidResetCode:
 		return true
+	case ProblemCodeInvitationNotFound:
+		return true
 	case ProblemCodeNoExtendableChain:
 		return true
 	case ProblemCodeNoRestorableBackup:
@@ -578,6 +618,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodePermissionDenied:
 		return true
+	case ProblemCodePublicUrlNotConfigured:
+		return true
 	case ProblemCodeRateLimited:
 		return true
 	case ProblemCodeRecoveryIncompatible:
@@ -585,8 +627,6 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeRecoveryNotReady:
 		return true
 	case ProblemCodeRegistrationClosed:
-		return true
-	case ProblemCodeRegistrationIncomplete:
 		return true
 	case ProblemCodeSecondFactorInvalid:
 		return true
@@ -607,6 +647,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeUnauthenticated:
 		return true
 	case ProblemCodeUserDeactivated:
+		return true
+	case ProblemCodeUserNotFound:
 		return true
 	case ProblemCodeWorkspaceNotEmpty:
 		return true
@@ -1213,7 +1255,7 @@ type LogicalBackupPage struct {
 	TotalUsageMb float64 `json:"totalUsageMb"`
 }
 
-// LogicalBackupSettings The settings of a logical backup, a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database
+// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a Files database
 type LogicalBackupSettings struct {
 	// IsRetryIfFailed Whether a failed backup is retried
 	IsRetryIfFailed bool `json:"isRetryIfFailed"`
@@ -1425,6 +1467,9 @@ type PhysicalBackupListRow struct {
 	// Id id
 	Id openapi_types.UUID `json:"id"`
 
+	// LastWalSegmentId The last WAL segment of a WAL range, which a manual verification of the range names. Absent on backups
+	LastWalSegmentId *openapi_types.UUID `json:"lastWalSegmentId,omitempty"`
+
 	// ParentIncrementalBackupId parent incremental backup id
 	ParentIncrementalBackupId *openapi_types.UUID `json:"parentIncrementalBackupId,omitempty"`
 
@@ -1542,6 +1587,9 @@ type PhysicalRestoreToken struct {
 	// ExpiresAt The expiry time, 15 minutes after issue
 	ExpiresAt time.Time `json:"expiresAt"`
 
+	// PostgresqlVersion The major of the source cluster the restore set comes from, which the restore runs
+	PostgresqlVersion PostgresqlVersion `json:"postgresqlVersion"`
+
 	// Token token
 	Token string `json:"token"`
 }
@@ -1619,6 +1667,9 @@ type PostgresqlRestoreTargetType string
 
 // PostgresqlSslMode The libpq SSL mode of the connection
 type PostgresqlSslMode string
+
+// PostgresqlVersion A PostgreSQL major version
+type PostgresqlVersion string
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`
 type Problem struct {
@@ -1715,12 +1766,12 @@ type Schedule struct {
 // ScheduleType How often a schedule runs
 type ScheduleType string
 
-// SshAuthType How Databasus signs in to the bastion
+// SshAuthType How Databasus signs in over SSH
 type SshAuthType string
 
 // SshTunnelSettings The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it
 type SshTunnelSettings struct {
-	// AuthType How Databasus signs in to the bastion
+	// AuthType How Databasus signs in over SSH
 	AuthType *SshAuthType `json:"authType,omitempty"`
 
 	// Host The host of the bastion
@@ -2156,6 +2207,9 @@ type BackupId = openapi_types.UUID
 // DatabaseId defines model for DatabaseId.
 type DatabaseId = openapi_types.UUID
 
+// FileScanId defines model for FileScanId.
+type FileScanId = openapi_types.UUID
+
 // InstanceBackupId defines model for InstanceBackupId.
 type InstanceBackupId = openapi_types.UUID
 
@@ -2185,6 +2239,9 @@ type UserId = openapi_types.UUID
 
 // WorkspaceId defines model for WorkspaceId.
 type WorkspaceId = openapi_types.UUID
+
+// WorkspaceInvitationId defines model for WorkspaceInvitationId.
+type WorkspaceInvitationId = openapi_types.UUID
 
 // ListBackupConfigsParams defines parameters for ListBackupConfigs.
 type ListBackupConfigsParams struct {

@@ -62,7 +62,7 @@ const Presentation = () => {
 };
 
 beforeEach(() => {
-  activateSession({ token: 'application-session', userId: 'owner-id' });
+  activateSession({ userId: 'owner-id' });
 });
 
 const setUpAuthorization = () => {
@@ -308,8 +308,7 @@ describe('GoogleDriveAuthorization', () => {
 
     if (change === 'workspace') screenView.rerender(editor('replacement-workspace'));
 
-    if (change === 'session')
-      act(() => activateSession({ token: 'replacement-session', userId: 'owner-id' }));
+    if (change === 'session') act(() => activateSession({ userId: 'owner-id' }));
 
     if (change === 'unmount') screenView.unmount();
     else {

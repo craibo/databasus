@@ -212,6 +212,11 @@ func checkThroughCurrentCode(
 		return err
 	}
 
+	err = checkPreviousSessionRefused(ctx, currentAPI, writtenData.previousSessionToken)
+	if err != nil {
+		return docker.WithLogTail(ctx, resources.currentContainerName, err)
+	}
+
 	listedItems, err := readUpgradeData(ctx, currentAPI)
 	if err != nil {
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
@@ -230,6 +235,12 @@ func checkThroughCurrentCode(
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}
 	listedItems = append(listedItems, healthcheckItems...)
+
+	instanceBackupItems, err := readInstanceBackupItems(ctx, currentAPI)
+	if err != nil {
+		return docker.WithLogTail(ctx, resources.currentContainerName, err)
+	}
+	listedItems = append(listedItems, instanceBackupItems...)
 
 	err = upgradecheck.Compare(writtenData.items, listedItems)
 	if err != nil {
@@ -251,7 +262,7 @@ func checkThroughCurrentCode(
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}
 
-	err = checkInstanceBackupDefaults(ctx, currentAPI)
+	err = checkInstanceNotRecovered(ctx, currentAPI)
 	if err != nil {
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}

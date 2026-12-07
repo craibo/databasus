@@ -45,6 +45,21 @@ func (r *BackupRepository) FindCompletedFullNewestFirstByDatabase(ctx context.Co
 	return backups, nil
 }
 
+func (r *BackupRepository) FindCompletedFullNewestFirstBySourceCluster(ctx context.Context,
+	sourceClusterID uuid.UUID,
+) ([]*Backup, error) {
+	var backups []*Backup
+
+	if err := database.Conn(ctx, r.db).
+		Where("kind = 'FULL' AND source_cluster_id = ? AND status = ?", sourceClusterID, BackupStatusCompleted).
+		Order("created_at DESC").
+		Find(&backups).Error; err != nil {
+		return nil, err
+	}
+
+	return backups, nil
+}
+
 func (r *BackupRepository) UpdateProgress(
 	ctx context.Context,
 	id uuid.UUID,
@@ -301,6 +316,20 @@ func (r *BackupRepository) GetLatestCompletedFullBackups(
 	}
 
 	return indexed, nil
+}
+
+// FindByIDs leaves out the IDs that match no backup.
+func (r *BackupRepository) FindByIDs(ctx context.Context, ids []uuid.UUID) ([]Backup, error) {
+	backups := make([]Backup, 0, len(ids))
+	if len(ids) == 0 {
+		return backups, nil
+	}
+
+	if err := database.Conn(ctx, r.db).Where("id IN ?", ids).Find(&backups).Error; err != nil {
+		return nil, err
+	}
+
+	return backups, nil
 }
 
 func (r *BackupRepository) markTerminal(

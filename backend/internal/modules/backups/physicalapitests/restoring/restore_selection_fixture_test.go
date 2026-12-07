@@ -20,8 +20,10 @@ import (
 
 type restoreTimeline struct{ base time.Time }
 
+// newRestoreTimeline starts at a whole microsecond, the precision PostgreSQL keeps, so a time read
+// back from the catalog equals the one the test seeded.
 func newRestoreTimeline() *restoreTimeline {
-	return &restoreTimeline{base: time.Now().UTC().Add(-2 * time.Hour)}
+	return &restoreTimeline{base: time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Microsecond)}
 }
 
 func (timeline *restoreTimeline) at(minutes int) time.Time {
@@ -111,6 +113,9 @@ type restoreWalSpec struct {
 	ReceivedAt time.Time
 	// StorageID defaults to the catalog's storage.
 	StorageID uuid.UUID
+	// SourceClusterID defaults to the database's current source cluster. When set, the stored WAL names
+	// it, so a test can tell the WAL of two clusters at one position apart.
+	SourceClusterID uuid.UUID
 }
 
 func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec) *apptest.PhysicalWalSegmentSeed {
@@ -130,10 +135,15 @@ func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec)
 		},
 	)
 	segment.ReceivedAt = spec.ReceivedAt
+	segment.SourceClusterID = spec.SourceClusterID
+	content := "stored WAL " + segment.WalFilename
+	if spec.SourceClusterID != uuid.Nil {
+		content += " of " + spec.SourceClusterID.String()
+	}
 	catalog.App.PublishStorageFile(
 		t,
 		storages.StoredFileReference{StorageID: storageID, FileName: *segment.FileName},
-		bytes.NewReader([]byte("stored WAL "+segment.WalFilename)),
+		bytes.NewReader([]byte(content)),
 	)
 	return catalog.insertWal(t, segment)
 }
@@ -185,10 +195,10 @@ func (catalog *catalogFixture) downloadRestore(t *testing.T, spec restoreRequest
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       request,
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    status,
-			Destination:   &token,
+			Request:      request,
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   status,
+			Destination:  &token,
 		},
 	)
 
@@ -212,10 +222,10 @@ func (catalog *catalogFixture) openRestoreStream(t *testing.T, spec restoreReque
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusCreated,
-			Destination:   &token,
+			Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusCreated,
+			Destination:  &token,
 		},
 	)
 

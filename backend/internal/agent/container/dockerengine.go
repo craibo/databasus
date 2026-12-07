@@ -9,46 +9,36 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/distribution/reference"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 
-	"databasus-backend/internal/agent/restore"
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/lib/background"
 )
 
 const (
-	// LabelVerificationID / LabelAgentID tag every container and network so the
-	// startup purge can remove this agent's leftovers by agent ID, and a retried
-	// attempt can remove those of its verification by both labels
+	// LabelVerificationID / LabelAgentID tag every container so the startup
+	// purge can remove this agent's leftovers by agent ID, and a retried attempt
+	// can remove those of its verification by both labels
 	LabelVerificationID = "databasus.verification.verification_id"
 	LabelAgentID        = "databasus.verification.agent_id"
 
 	containerPidsLimit = 512
 
-	// pgInternalPort is the in-container Postgres port; it is published to an
-	// ephemeral 127.0.0.1 host port for the verifier.
+	// pgInternalPort is the Postgres port on the container's loopback; nothing
+	// publishes it to the host.
 	pgInternalPort = 5432
+
+	// networkModeNone leaves the container only its loopback interface.
+	networkModeNone = "none"
 )
-
-func getPgPublishedPort() network.Port { return mustParsePort(strconv.Itoa(pgInternalPort) + "/tcp") }
-
-func mustParsePort(s string) network.Port {
-	p, err := network.ParsePort(s)
-	if err != nil {
-		panic(fmt.Sprintf("parse port %q: %v", s, err))
-	}
-
-	return p
-}
 
 type DockerEngine struct {
 	cli *client.Client
@@ -96,17 +86,52 @@ func (e *DockerEngine) EnsureImage(ctx context.Context, ref string) error {
 		return nil
 	}
 
-	reader, err := e.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
+	return e.PullImage(ctx, ref)
+}
+
+// PullImage pulls the reference even when a local image already holds it, so the tag moves to
+// what the registry publishes now. A registry refusal can arrive inside the progress stream after
+// the request succeeded, so the stream is read to its end for errors.
+func (e *DockerEngine) PullImage(ctx context.Context, ref string) error {
+	pull, err := e.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("image pull: %w", err)
 	}
-	defer func() { _ = reader.Close() }()
 
-	if _, err := io.Copy(io.Discard, reader); err != nil {
-		return fmt.Errorf("drain image pull: %w", err)
+	if err := pull.Wait(ctx); err != nil {
+		return fmt.Errorf("image pull: %w", err)
 	}
 
 	return nil
+}
+
+func (e *DockerEngine) GetImageID(ctx context.Context, ref string) (string, bool, error) {
+	inspected, err := e.cli.ImageInspect(ctx, ref)
+	if cerrdefs.IsNotFound(err) {
+		return "", false, nil
+	}
+
+	if err != nil {
+		return "", false, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+
+	return inspected.ID, true, nil
+}
+
+// RemoveUntaggedImage removes an image by its ID only when no tag points to it any more. Docker
+// would otherwise remove an image's last remaining tag along with it, and that tag may belong to
+// the host's owner. Removal is never forced, so Docker refuses while a container uses the image.
+func (e *DockerEngine) RemoveUntaggedImage(ctx context.Context, imageID string) error {
+	inspected, err := e.cli.ImageInspect(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("inspect image %s: %w", imageID, err)
+	}
+
+	if len(inspected.RepoTags) > 0 {
+		return fmt.Errorf("%w: %s", ErrImageStillTagged, strings.Join(inspected.RepoTags, ", "))
+	}
+
+	return e.RemoveImageTag(ctx, imageID)
 }
 
 // ListImageTags returns the local tags of one repository. Docker's reference
@@ -156,33 +181,6 @@ func (e *DockerEngine) RemoveImageTag(ctx context.Context, imageReference string
 	return nil
 }
 
-func (e *DockerEngine) CreateNetwork(
-	ctx context.Context, name string, labels map[string]string,
-) (string, error) {
-	// Each job gets its own user-defined bridge — that isolates jobs from each
-	// other. We deliberately do NOT set Internal:true: Docker silently disables
-	// port publishing on internal networks, and the agent-process verifier can
-	// only reach the restored DB via the published host port (verifier package
-	// doc). Outbound from PG to the host network is therefore not blocked at
-	// the docker layer; rely on the host firewall + the other hardening
-	// controls (unprivileged user, no capabilities, pids/memory, ephemeral,
-	// userns).
-	resp, err := e.cli.NetworkCreate(ctx, name, client.NetworkCreateOptions{
-		Driver: "bridge",
-		Labels: labels,
-	})
-	if err != nil {
-		return "", err
-	}
-
-	return resp.ID, nil
-}
-
-func (e *DockerEngine) RemoveNetwork(ctx context.Context, networkID string) error {
-	_, err := e.cli.NetworkRemove(ctx, networkID, client.NetworkRemoveOptions{})
-	return err
-}
-
 func (e *DockerEngine) CreateContainer(ctx context.Context, spec SpawnSpec) (string, error) {
 	config, hostConfig := toContainerConfigs(spec)
 
@@ -212,27 +210,26 @@ func toContainerConfigs(spec SpawnSpec) (*container.Config, *container.HostConfi
 		pidsLimit = &limit
 	}
 
+	var networkMode container.NetworkMode
+	if spec.IsNetworkDisabled {
+		networkMode = networkModeNone
+	}
+
 	hostConfig := &container.HostConfig{
 		CapDrop:        capDrop,
 		ReadonlyRootfs: spec.ReadonlyRootfs,
-		NetworkMode:    container.NetworkMode(spec.NetworkID),
-		PortBindings: network.PortMap{
-			getPgPublishedPort(): []network.PortBinding{
-				{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "0"},
-			},
-		},
-		NanoCPUs:  spec.NanoCPUs,
-		Memory:    spec.MemoryBytes,
-		PidsLimit: pidsLimit,
+		NetworkMode:    networkMode,
+		NanoCPUs:       spec.NanoCPUs,
+		Memory:         spec.MemoryBytes,
+		PidsLimit:      pidsLimit,
 	}
 
 	config := &container.Config{
-		Image:        spec.Image,
-		User:         spec.User,
-		Cmd:          spec.Cmd,
-		Env:          spec.Env,
-		Labels:       spec.Labels,
-		ExposedPorts: network.PortSet{getPgPublishedPort(): struct{}{}},
+		Image:  spec.Image,
+		User:   spec.User,
+		Cmd:    spec.Cmd,
+		Env:    spec.Env,
+		Labels: spec.Labels,
 	}
 
 	return config, hostConfig
@@ -243,42 +240,21 @@ func (e *DockerEngine) StartContainer(ctx context.Context, containerID string) e
 	return err
 }
 
-func (e *DockerEngine) HostPort(
-	ctx context.Context, containerID, containerPort string,
-) (int, error) {
-	insp, err := e.cli.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
-	if err != nil {
-		return 0, err
-	}
-
-	requestedPort, err := network.ParsePort(containerPort)
-	if err != nil {
-		return 0, fmt.Errorf("parse container port %q: %w", containerPort, err)
-	}
-
-	bindings, ok := insp.Container.NetworkSettings.Ports[requestedPort]
-	if !ok || len(bindings) == 0 {
-		return 0, fmt.Errorf("container port %s is not published", containerPort)
-	}
-
-	return strconv.Atoi(bindings[0].HostPort)
-}
-
 func (e *DockerEngine) Exec(
 	ctx context.Context,
 	containerID string,
 	cmd []string,
 	stdin io.Reader,
 	env []string,
-) (restore.ExecResult, error) {
+) (containerexec.Result, error) {
 	created, err := e.cli.ExecCreate(ctx, containerID, toExecOptions(cmd, env, stdin != nil))
 	if err != nil {
-		return restore.ExecResult{}, fmt.Errorf("exec create: %w", err)
+		return containerexec.Result{}, fmt.Errorf("exec create: %w", err)
 	}
 
 	attached, err := e.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})
 	if err != nil {
-		return restore.ExecResult{}, fmt.Errorf("exec attach: %w", err)
+		return containerexec.Result{}, fmt.Errorf("exec attach: %w", err)
 	}
 	defer attached.Close()
 
@@ -307,21 +283,21 @@ func (e *DockerEngine) Exec(
 		_ = group.Wait(context.WithoutCancel(ctx))
 
 		if cErr := <-copyErr; cErr != nil {
-			return restore.ExecResult{}, fmt.Errorf("exec stdin copy: %w", cErr)
+			return containerexec.Result{}, fmt.Errorf("exec stdin copy: %w", cErr)
 		}
 	}
 
 	var stdout, stderr bytes.Buffer
 	if _, err := stdcopy.StdCopy(&stdout, &stderr, attached.Reader); err != nil {
-		return restore.ExecResult{}, fmt.Errorf("exec stream copy: %w", err)
+		return containerexec.Result{}, fmt.Errorf("exec stream copy: %w", err)
 	}
 
 	inspect, err := e.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
 	if err != nil {
-		return restore.ExecResult{}, fmt.Errorf("exec inspect: %w", err)
+		return containerexec.Result{}, fmt.Errorf("exec inspect: %w", err)
 	}
 
-	return restore.ExecResult{
+	return containerexec.Result{
 		ExitCode: inspect.ExitCode,
 		Stdout:   stdout.String(),
 		Stderr:   stderr.String(),
@@ -363,22 +339,6 @@ func (e *DockerEngine) ListManagedContainers(
 	managed := make([]ManagedResource, 0, len(listed.Items))
 	for _, s := range listed.Items {
 		managed = append(managed, ManagedResource{ID: s.ID, VerificationID: s.Labels[LabelVerificationID]})
-	}
-
-	return managed, nil
-}
-
-func (e *DockerEngine) ListManagedNetworks(
-	ctx context.Context, labels map[string]string,
-) ([]ManagedResource, error) {
-	listed, err := e.cli.NetworkList(ctx, client.NetworkListOptions{Filters: labelFilters(labels)})
-	if err != nil {
-		return nil, err
-	}
-
-	managed := make([]ManagedResource, 0, len(listed.Items))
-	for _, n := range listed.Items {
-		managed = append(managed, ManagedResource{ID: n.ID, VerificationID: n.Labels[LabelVerificationID]})
 	}
 
 	return managed, nil

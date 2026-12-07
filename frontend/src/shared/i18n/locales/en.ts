@@ -127,6 +127,7 @@ export const en = {
     cleanupPending:
       'File cleanup is still running. Wait for it to finish, or delete the affected storages individually and acknowledge that any remaining files must be removed manually.',
     alreadyMember: 'This user is already a member of the workspace.',
+    userNotFound: 'No account has this email address.',
     cannotChangeOwnRole: 'You cannot change your own role in the workspace.',
     ownerRequiresTransfer:
       'The owner cannot be changed or removed. Transfer the ownership to another member first.',
@@ -178,6 +179,9 @@ export const en = {
       'A code was sent less than a minute ago. Wait a minute before requesting another.',
     rateLimited: 'Too many attempts. Wait a little and try again.',
     emailNotConfigured: 'The instance has no mail server configured.',
+    invitationNotFound: 'Invitation not found or expired.',
+    publicUrlNotConfigured:
+      'The instance has no public address configured. Set DATABASUS_URL to send invitation links by email.',
     adminEmailMissing: 'Your account has no valid email address to send a test email to.',
     invalidRequest: 'The server rejected the request as invalid. Reload the page and try again.',
     notFound: 'The requested item was not found. It may have been deleted.',
@@ -187,8 +191,6 @@ export const en = {
     humanVerificationFailed: 'The human verification failed. Complete the check and try again.',
     emailNotFound: 'No account was found with this email address. Check the address.',
     passwordIncorrect: 'The password is incorrect.',
-    registrationIncomplete:
-      'Registration is not complete. Sign up with this email address to accept your invitation.',
     passwordNotSet: 'This account has no password.',
     passwordNotSetGoogle: 'This account has no password. Sign in with Google.',
     passwordNotSetGithub: 'This account has no password. Sign in with GitHub.',
@@ -298,12 +300,12 @@ export const en = {
     externalRegistrations: {
       title: 'Allow external registrations',
       description:
-        'When enabled, new users can register accounts in Databasus. If disabled, new users can only register via invitation',
+        'Off by default. When enabled, anyone can create an account from the sign-in screen. When disabled, new people join through invitation links that workspace admins create.',
     },
     memberInvitations: {
       title: 'Allow member invitations',
       description:
-        'When enabled, existing members can invite new users to join Databasus. If not - only admins can invite users.',
+        'When enabled, workspace admins who are not instance admins can create invitation links. If not, only instance admins can invite new people.',
     },
     memberWorkspaceCreation: {
       title: 'Members can create workspaces',
@@ -353,6 +355,8 @@ export const en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
+      files: 'Files',
     },
     sslModes: {
       disable: 'Disable',
@@ -448,6 +452,7 @@ export const en = {
       clientKey: 'Client key',
       serverCaCertificate: 'Server CA certificate',
       includeSchemas: 'Include schemas',
+      includeTables: 'Include tables',
       excludeTables: 'Exclude tables',
       excludeWholeTables: 'Exclude whole tables',
       excludeTableData: 'Exclude table data',
@@ -494,6 +499,9 @@ export const en = {
       },
       cpuCountTooltip:
         'Number of CPU cores to use for backup and restore operations. Higher values may speed up operations but use more resources.',
+      includeTablesPlaceholder: 'All tables (default)',
+      includeTablesTooltip:
+        "Only these tables and views are backed up. Leave empty to back up the whole database. Names must match exactly, letter case included; patterns are not supported. Tables listed in 'Exclude tables' are left out. Procedures, functions and events are still backed up for the whole database. A view restores only if its base tables are listed too. You can paste a list separated by commas or new lines.",
       excludeTablesPlaceholder: 'No tables excluded',
       excludeTablesTooltip:
         'Table names to exclude from the backup. You can paste a list separated by commas or new lines.',
@@ -549,6 +557,81 @@ export const en = {
     },
     show: {
       galeraDisableSkipped: 'Skip disabling on restore',
+    },
+    sqlite: {
+      filePath: 'Database file',
+      filePathTooltip:
+        'The absolute path of the SQLite database file on the server. The SSH user must be able to read it, and in WAL mode also its -wal and -shm files.',
+      hostTooltip:
+        'The server that holds the database file. Databasus signs in over SSH and copies the file with its own program, so the server does not need sqlite3. Linux servers on amd64 and arm64 are supported.',
+    },
+    files: {
+      hostTooltip:
+        'The server that holds the files. Databasus signs in over SSH and reads them through SFTP, so the server needs no extra program.',
+      paths: {
+        label: 'Paths',
+        tooltip:
+          'Absolute paths of the files and folders to back up. A folder is backed up with everything inside it. You can paste several paths, one per line.',
+        add: 'Add path',
+        remove: 'Remove path {{number}}',
+        rowLabel: 'Path {{number}}',
+        mustBeAbsolute: 'The path must be absolute and start with /',
+      },
+      patterns: {
+        label: 'Exclude',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'JavaScript dependencies, installed again by npm',
+          git: 'Git repository history',
+          log: 'Log files',
+          cache: 'Application caches',
+          tmp: 'Temporary files',
+          pycache: 'Compiled Python files',
+        },
+        help: {
+          open: 'How exclusion patterns work',
+          title: 'Exclusion patterns',
+          name: 'A name without a slash matches a file or folder with that name anywhere: node_modules, *.log. A * matches any characters, a ? matches one.',
+          wholePath: 'A pattern that starts with / matches one whole path: /srv/app/cache.',
+          anySegments: 'In a whole path, ** matches any number of folders: /srv/**/cache.',
+          caseSensitive:
+            'Patterns are case-sensitive. An excluded folder is left out with everything inside it.',
+        },
+        problems: {
+          tooLong: 'The pattern is longer than 1024 bytes',
+          controlCharacter: 'The pattern contains a control character',
+          reservedCharacter: 'The characters [ and \\ are not supported in patterns',
+          relativeWithSlash:
+            'A pattern with a slash must start with /. Write {{name}} to match the name anywhere, or a whole path such as {{wholePath}}',
+          anySegmentsInName: '** works only in a whole path that starts with /',
+          anySegmentsNotWhole: '** must fill a whole path segment, such as /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'File scan',
+        running: 'Counting files...',
+        stop: 'Stop',
+        scanAgain: 'Scan again',
+        stopped: 'The scan was stopped, so these numbers are incomplete.',
+        failed: 'The scan failed',
+        labels: {
+          files: 'Files',
+          size: 'Size',
+          reading: 'Reading',
+        },
+        result: {
+          toBackUp: 'To back up',
+          files: 'Files',
+          excluded: 'Excluded',
+          excludedFiles: 'Excluded files',
+          excludedFolders: 'Excluded folders',
+          unmatchedPatterns: 'These patterns match nothing. Check them for typos:',
+          unreadableTitle: 'Cannot read: {{count}}',
+          unreadableHint:
+            'A backup will fail on these. Give the SSH user read access, or exclude them.',
+          excludeUnreadable: 'Exclude them',
+        },
+      },
     },
     sshTunnel: {
       authTypes: {
@@ -692,6 +775,69 @@ export const en = {
           databaseMissing: 'Database name is missing from connection string. Use dbname=database',
           parseFailed: 'Failed to parse libpq connection string',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Could not connect to the SSH server',
+        hint: 'Check the SSH host and port, and that the server accepts connections from Databasus.',
+      },
+      badCredentials: {
+        step: 'The SSH server refused the sign-in',
+        hint: 'Check the SSH username and its password or private key.',
+      },
+      hostPlatformUnsupported: {
+        step: 'The server platform is not supported',
+        hint: 'Databasus backs up SQLite only on Linux servers with amd64 or arm64 processors.',
+      },
+      readerNotStarted: {
+        step: 'Databasus could not run its reader on the server',
+        hint: "Databasus puts a small program in the SSH user's home directory and runs it from there. Make sure the home directory is writable and not mounted with noexec.",
+      },
+      fileNotFound: {
+        step: 'The database file was not found',
+        hint: 'Check the path. It must be absolute and name the database file itself.',
+      },
+      fileNotReadable: {
+        step: 'The SSH user cannot read the database file',
+        hint: 'Give the SSH user read access to the file, or sign in as the user of the application that owns it.',
+      },
+      walShmNotAccessible: {
+        step: 'The SSH user cannot read the -wal or -shm file',
+        hint: 'The database is in WAL mode, so reading it also needs read access to its -wal and -shm files. Sign in as the user of the application, or set the setgid bit on the database directory so these files get its group.',
+      },
+      notSqliteDatabase: {
+        step: 'The file is not a SQLite database',
+        hint: 'Check that the path names a SQLite 3 database file, not a backup, a journal or another file.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Could not connect to the SSH server',
+        hint: 'Check the SSH host and port, and that the server accepts connections from Databasus.',
+      },
+      badCredentials: {
+        step: 'The SSH server refused the sign-in',
+        hint: 'Check the SSH username and its password or private key.',
+      },
+      sftpUnavailable: {
+        step: 'The server does not offer SFTP',
+        hint: 'Enable the SFTP subsystem of the SSH server, for example the Subsystem sftp line in sshd_config.',
+      },
+      fileNotFound: {
+        step: 'A path was not found',
+        hint: 'Check that every path is absolute and exists on the server.',
+      },
+      fileNotReadable: {
+        step: 'The SSH user cannot read a path',
+        hint: 'Give the SSH user read access to the path, or sign in as a user who has it.',
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Use MongoDB for this database',
+        summary:
+          'This database uses DocumentDB, which keeps MongoDB collections inside PostgreSQL. A PostgreSQL backup cannot restore these collections, so add the database to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.',
       },
     },
     physicalConnectionErrors: {
@@ -908,30 +1054,58 @@ export const en = {
         role: 'Role',
         joined: 'Joined',
         actions: 'Actions',
-        email: 'Email address',
-        emailPlaceholder: 'Enter email address',
+        user: 'User',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Add member',
+        button: 'Add',
+        mode: 'How to add',
+        existingUser: 'Existing user',
+        invite: 'Invite',
         title: 'Add member',
         submit: 'Add member',
         emailRequired: 'Email is required',
-        hint: 'If the user exists, they will be added directly. Otherwise, an invitation will be sent.',
+        hint: 'Add a user who already has an account on this instance.',
+        inviteInstead: 'No user found. <inviteLink>Invite by link</inviteLink>',
         added: 'Member added successfully',
       },
-      invited: {
-        title: 'User invited',
-        sentTo: 'Invitation sent to {{email}}',
-        description:
-          'The user is not present in the system yet, but has been invited to the workspace. After the user signs up via specified email, they will automatically become a member of the workspace.',
-      },
-      invitedMark: 'Invited',
       roleChanged: 'Member role updated successfully',
       remove: {
         tooltip: 'Remove member',
         title: 'Remove member',
         question: 'Are you sure you want to remove "{{email}}" from this workspace?',
         removed: 'Member "{{email}}" removed successfully',
+      },
+      invitations: {
+        mark: 'Invitation',
+        expires: 'Expires {{time}}',
+        revoke: {
+          title: 'Revoke invitation',
+          question: 'Revoke the invitation for "{{name}}"? Its link will stop working.',
+          confirm: 'Revoke',
+          tooltip: 'Revoke invitation',
+          revoked: 'Invitation revoked',
+        },
+        dialog: {
+          hint: 'Create a one-time link for a person who has no account yet.',
+          name: 'Temporary name',
+          namePlaceholder: 'John',
+          nameRequired: 'Enter a name',
+          nameHint: 'Shown in the member list until the person signs up with their own name.',
+          sendEmail: 'Send the invitation by email',
+          recipient: 'Recipient',
+          emailHint: 'The person can sign up with any email address.',
+          submit: 'Create link',
+        },
+        created: {
+          title: 'Invitation link',
+          shownOnce:
+            'Copy the link now: it is shown only once. It works for one sign-up within 3 days.',
+          link: 'Invitation link',
+          emailSent: 'The invitation was sent to {{email}}.',
+          emailFailed: 'The email could not be sent. Send the link yourself.',
+          copyFailed: 'Could not copy the link. Select and copy it manually.',
+        },
       },
     },
     transferOwnership: {
@@ -983,6 +1157,8 @@ export const en = {
       title: 'Sign in',
       submit: 'Sign in',
       noAccount: "Don't have an account? <signUpLink>Sign up</signUpLink>",
+      emailNotFound:
+        'No account was found with this email address. Check it or <docsLink>find your account</docsLink>.',
       forgotPassword: 'Forgot password?',
       setPassword: 'Set a password',
       passwordRecoveryHint: 'Use password recovery to set a password.',
@@ -1012,6 +1188,12 @@ export const en = {
         'This instance requires an authenticator app for signing in. Connect one now to continue.',
       submit: 'Confirm',
       backToSignIn: 'Back to sign in',
+    },
+    invitation: {
+      title: 'Join the {{workspaceName}} workspace',
+      notFound: 'Invitation not found or expired',
+      askForNewLink: 'Ask the person who invited you for a new link.',
+      toSignIn: 'Go to sign in',
     },
     signUp: {
       title: 'Sign up',
@@ -1048,7 +1230,27 @@ export const en = {
       saveChanges: 'Save changes',
       noChanges: 'No changes to save',
       updated: 'Profile updated successfully',
-      logout: 'Logout',
+      signOut: 'Sign out',
+      devices: {
+        title: 'Devices',
+        thisDevice: 'This device',
+        signedInAt: 'Signed in on {{date}}',
+        activeNow: 'Active now',
+        activeAgo: 'Active {{relativeTime}}',
+        signOutEverywhere: 'Sign out on all devices',
+        signOutEverywhereTitle: 'Sign out on all devices?',
+        signOutEverywhereDescription:
+          'You will need to sign in again on every device, including this one.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Other device',
+        },
+      },
       changePassword: {
         title: 'Change Password',
         newPasswordPlaceholder: 'Enter new password',
@@ -1137,6 +1339,8 @@ export const en = {
       afterBackup: 'After backup',
       afterBackupHint:
         'Runs automatically after each successful backup. If there are pending in the queue, they are canceled to not cause infinite queue when backups are faster than verifications.',
+      afterBackupKinds: 'Backup types',
+      afterBackupKindsRequired: 'Choose at least one backup type',
       notifications: 'Notifications',
       noNotifications: 'None',
     },
@@ -1151,10 +1355,18 @@ export const en = {
       attempt: 'attempt {{attempt}}',
       restoreDuration: 'restore {{duration}}',
       durationTooltip: 'Restore + verify time reported by the agent.',
+      walRange: 'WAL range',
+      restoredTo: 'Restored to {{time}}',
+      databaseCount: 'Databases: {{count}}',
+      checksums: {
+        verified: 'Data checksums verified',
+        disabledOnSource: 'Data checksums are off on the source and were not checked',
+      },
       fields: {
         createdAt: 'Created at',
         trigger: 'Trigger',
         duration: 'Duration',
+        restoredCluster: 'Restored cluster',
         actions: 'Actions',
       },
       actions: {
@@ -1187,6 +1399,9 @@ export const en = {
           schemas: 'Schemas',
           tables: 'Tables',
           pgRestoreExitCode: 'pg_restore exit code',
+          restoredToAt: 'Restored to',
+          databases: 'Databases',
+          checksums: 'Data checksums',
         },
         tableStats: {
           title: 'Per-table row counts',
@@ -1618,6 +1833,9 @@ export const en = {
         sizeTooltip:
           'Top: the compressed backup file size we actually store in the storage (local, S3, Google Drive, etc.). Bottom (grayed): the original uncompressed database size at backup time. Backups are usually compressed ~5x.',
         databaseSize: '{{size}} (DB size)',
+        filesSize: '{{size}} raw',
+        filesSizeTooltip:
+          'Top: the compressed archive we store in the storage (local, S3, etc.). Bottom (grayed): the size of the files before compression. Media and already compressed files barely shrink.',
         deleteConfirmation: 'Are you sure you want to delete this backup?',
         actions: {
           restore: 'Restore from backup',
@@ -1632,6 +1850,10 @@ export const en = {
               'Download backup file. It can be restored manually via mariadb client (from SQL dump)',
             mongodb:
               'Download backup file. It can be restored manually via mongorestore (from archive)',
+            sqlite:
+              'Download the database file. To restore it, stop the application and put the downloaded file in place of its database file',
+            files:
+              'Download the .tar.gz archive. Windows 11 and macOS open it with their built-in tools; on Linux, extract it with tar -xzf as root to keep owners and permissions',
             other: 'Download backup file',
           },
         },
@@ -1726,6 +1948,19 @@ export const en = {
           'Deleting this full backup removes its entire chain (all incrementals that depend on it). This cannot be undone. Continue?',
         deleteIncrementalConfirmation:
           'Deleting this incremental backup removes all later incrementals that depend on it. This cannot be undone. Continue?',
+        actions: {
+          verifyRestore:
+            'Verify restore - queue an agent to restore this backup into a temporary cluster and check it',
+        },
+        verifyRestore: {
+          title: 'Verify restore?',
+          description:
+            'An agent will restore this backup with its chain into a temporary cluster, check the data checksums and that every database opens. This may take a while depending on backup size. <docsLink>How it works?</docsLink>',
+          walDescription:
+            'An agent will restore the cluster to the last restorable moment of this WAL range in a temporary cluster, check the data checksums and that every database opens. The last transaction of the range is not part of that moment. <docsLink>How it works?</docsLink>',
+          queue: 'Queue check',
+          queued: 'Restore check queued',
+        },
       },
       config: {
         fullBackupCadence: 'Full backup cadence',
@@ -1925,7 +2160,7 @@ export const en = {
             whatHappened:
               'Databasus stopped receiving changes because the address leads to a different PostgreSQL cluster. Existing backups are preserved.',
             whatToDo:
-              'Restore routing to the original cluster. Databasus retries automatically and clears this error after verified streaming resumes.',
+              'Restore routing to the original cluster. Databasus retries automatically and clears this error after verified streaming resumes. A cluster of another supported PostgreSQL major, such as one upgraded with pg_upgrade, is taken over automatically.',
           },
           streamingStopped: {
             title: 'Saving has stopped',
@@ -2355,7 +2590,7 @@ export const en = {
     title: 'Master key',
     open: 'Download master key',
     description:
-      'Databasus encrypts backups with this key. If you lose this server, you will need the key to decrypt your backups, including the backup of Databasus itself',
+      'Databasus encrypts backups with this key. If you lose this server, you will need the key to decrypt your backups (including the backup of Databasus itself)',
     loading: 'Getting the key…',
     copy: 'Copy',
     copied: 'Copied',
@@ -2542,6 +2777,7 @@ export const en = {
       secretKey: 'Secret key',
       endpoint: 'Endpoint',
       folderPrefix: 'Folder prefix',
+      subPath: 'Sub-path',
       prefix: 'Prefix',
       blobPrefix: 'Blob prefix',
       virtualHost: 'Virtual host',
@@ -2564,7 +2800,12 @@ export const en = {
       remotePathTooltip: 'Remote directory path for storing backups (optional)',
       local: {
         sameMachineWarning:
-          'Local storage keeps backups on the same machine as Databasus. If that machine fails, the backups are lost with it, and they can also fill up its disk. Use cloud storage such as S3 instead',
+          'Backups stay on the Databasus machine and are lost if it fails. We recommend cloud storage such as S3',
+        subPathTooltip:
+          "Optional folder inside the data folder for the backups of this storage (e.g. 'nfs/team-a'). Cannot be changed after creation (otherwise backups will be lost).",
+        folderHint: 'Backups are stored in <folder/>',
+        mountHint:
+          'To keep them on another disk, mount that disk at this folder. Otherwise they stay on the Databasus disk.',
       },
       s3: {
         cloudflareR2Guide: 'How to use with Cloudflare R2?',

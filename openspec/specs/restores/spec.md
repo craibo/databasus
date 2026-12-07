@@ -10,6 +10,8 @@ Defines how a logical backup is restored into a target database the user names: 
 Starting a restore of a completed logical backup SHALL name a target database of the backup's engine with its connection settings and the restore options of that engine. Before it answers, Databasus SHALL connect to the target, through its SSH tunnel when one is given, and detect its server version. The request SHALL then answer `202` with the new restore in the status `IN_PROGRESS`.
 
 The request SHALL be refused, and SHALL start nothing, when:
+- the backup is a backup of a SQLite database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A SQLite backup is restored by downloading it, not through Databasus" states;
+- the backup is a backup of a Files database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A file backup is restored by downloading it, not through Databasus" states;
 - the backup is not completed, the target is of another engine, or the target's version cannot take the backup: `400` with `code` `invalid_request`;
 - the target cannot be reached or refuses the credentials: `400` with `code` `database_connection_failed`;
 - a restore into the same database of the backup is already running: `409` with `code` `already_running`;
@@ -49,6 +51,16 @@ The request SHALL be refused, and SHALL start nothing, when:
 
 - **WHEN** a member starts a parallel PostgreSQL restore of a backup larger than the free disk
 - **THEN** the response is `409` with `code` `insufficient_disk_space`, its detail names the bytes needed and the bytes free, and the backup has no new restore
+
+#### Scenario: Restoring a SQLite backup through the API
+
+- **WHEN** a member starts a restore of a completed backup of a SQLite database and names a reachable PostgreSQL server as the target
+- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+
+#### Scenario: Restoring a file backup through the API
+
+- **WHEN** a member starts a restore of a completed backup of a Files database and names a reachable PostgreSQL server as the target
+- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
 
 ### Requirement: The target's credentials are never stored or returned
 
@@ -315,16 +327,16 @@ When a PostgreSQL restore that needs the archive as a file fails while it reads 
 
 ### Requirement: A failed version comparison is not reported as a too-old target
 
-When a MySQL, MariaDB or MongoDB restore cannot compare the backup's server version with the target's, starting it SHALL answer `500` with `code` `internal`, close the connection to the target and create no restore. The answer SHALL NOT say that the target's version is lower than the backup's.
+When a PostgreSQL, MySQL, MariaDB or MongoDB restore cannot compare the version the backup was taken from with the target's, starting it SHALL answer `500` with `code` `internal`, close the connection to the target and create no restore. The answer SHALL NOT say that the target's version is lower than the backup's.
 
 #### Scenario: The recorded version of the backup's database cannot be read
 
-- **WHEN** a member starts a restore of a MySQL, MariaDB or MongoDB backup whose database has an unreadable recorded server version, into a reachable target of that engine
+- **WHEN** a member starts a restore of a PostgreSQL, MySQL, MariaDB or MongoDB backup whose own version, the one it was taken from, cannot be read, into a reachable target of that engine
 - **THEN** the response is `500` with `code` `internal`, no restore is created, and the response does not say the target is too old
 
 #### Scenario: The target is older than the backup
 
-- **WHEN** a member starts a restore of a MySQL, MariaDB or MongoDB backup into an older target of that engine
+- **WHEN** a member starts a restore of a PostgreSQL, MySQL, MariaDB or MongoDB backup into a target of that engine that is older than the version the backup was taken from
 - **THEN** the response is still `400` with `code` `invalid_request` and names both versions
 
 ### Requirement: A MySQL or MariaDB restore target obeys the database connection rules
@@ -347,3 +359,55 @@ Starting a restore into a MySQL or MariaDB target SHALL get `400` with `code` `i
 
 - **WHEN** a member restores a completed MySQL backup into a reachable target whose database name is `orders-archive`
 - **THEN** the response is `202` with a restore in `IN_PROGRESS`, reading it later shows `COMPLETED`, and the backed-up data is in `orders-archive` on the target
+
+### Requirement: A MySQL or MariaDB restore runs only the SQL of the backup file
+
+A MySQL or MariaDB restore SHALL send the backup file's content to the target server as SQL. It SHALL NOT run a command of the client tool from the file, and SHALL NOT send a file of the Databasus host to the server, whatever the file or the server asks. Content that tries either SHALL end the restore as `FAILED` with the error that rejected it. This is a security rule: whoever can write to a backup's storage can replace its file.
+
+#### Scenario: A backup file with a shell command line
+
+- **WHEN** a member restores a MySQL or MariaDB backup whose stored file was replaced with `\! touch /tmp/marker` followed by `SELECT 1;`
+- **THEN** the restore ends as `FAILED`, its fail message reports `\!` as an unknown command, and `/tmp/marker` does not exist on the Databasus host
+
+#### Scenario: A backup file with a long-form client command
+
+- **WHEN** a member restores a MySQL or MariaDB backup whose stored file was replaced with `system touch /tmp/marker` followed by `SELECT 1;`
+- **THEN** the restore ends as `FAILED`, its fail message holds the server's SQL syntax error, and `/tmp/marker` does not exist on the Databasus host
+
+#### Scenario: A backup file that loads a host file
+
+- **WHEN** a member restores a MySQL or MariaDB backup whose stored file was replaced with `LOAD DATA LOCAL INFILE '<a file on the Databasus host>' INTO TABLE <a table of the target>`, into a target server that allows local files
+- **THEN** the restore ends as `FAILED`, and the target's table holds none of the host file's content
+
+#### Scenario: A backup that Databasus wrote
+
+- **WHEN** a member restores a completed MySQL or MariaDB backup into a reachable target of a supported version, and the backed-up database holds text with a line break, a carriage return and a backslash, a stored procedure and a trigger whose bodies contain `;`
+- **THEN** the restore ends as `COMPLETED`, the target holds that text unchanged, and the procedure and the trigger work on the target
+
+### Requirement: A SQLite backup is restored by downloading it, not through Databasus
+
+Databasus SHALL NOT restore a backup of a SQLite database itself. The interface SHALL NOT offer a restore of a SQLite backup and SHALL offer its download. The tooltip of the download button SHALL list four steps: stop the application, replace the database file with the downloaded one, delete the `-wal` and `-shm` files of the old database if they remain, and start the application again.
+
+#### Scenario: The list of SQLite backups
+
+- **WHEN** a user opens the list of backups of a SQLite database
+- **THEN** a completed backup has a download button and no restore action
+
+#### Scenario: The download tooltip
+
+- **WHEN** a user points at the download button of a SQLite backup
+- **THEN** the tooltip, in the selected language, says to stop the application, replace the database file with the downloaded one, delete the remaining `-wal` and `-shm` files of the old database and start the application again
+
+### Requirement: A file backup is restored by downloading it, not through Databasus
+
+Databasus SHALL NOT restore a backup of a Files database itself. The interface SHALL NOT offer a restore of a file backup and SHALL offer its download. The tooltip of the download button SHALL say that the file is a `.tar.gz` archive, that the built-in archive tools of Windows 11 and macOS open it, and that `tar -xzf` run as root on a Linux server extracts it with the original owners and modes.
+
+#### Scenario: The list of file backups
+
+- **WHEN** a user opens the list of backups of a Files database
+- **THEN** a completed backup has a download button and no restore action
+
+#### Scenario: The download tooltip
+
+- **WHEN** a user points at the download button of a file backup
+- **THEN** the tooltip, in the selected language, names the `.tar.gz` format, the built-in archive tools of Windows 11 and macOS, and the `tar -xzf` command run as root for the original owners and modes
