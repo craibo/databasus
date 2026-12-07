@@ -120,7 +120,8 @@ export default function Index() {
               "Open source et gratuit",
               "Prise en charge de PostgreSQL 12-19",
               "Compression des sauvegardes et chiffrement AES-256-GCM",
-              "Prise en charge de PostgreSQL, MySQL, MariaDB et MongoDB",
+              "Prise en charge de PostgreSQL, MySQL, MariaDB, MongoDB et SQLite",
+              "Sauvegarde des fichiers et dossiers à côté de la base de données",
               "Politiques de rétention : période, nombre, GFS et limites de taille",
               "Point-in-Time Recovery (PITR) avec archivage WAL",
               "Vérification de restauration : tests de restauration automatisés dans de vrais conteneurs Docker de base de données",
@@ -234,7 +235,15 @@ export default function Index() {
                 name: "Quelles bases de données sont prises en charge par Databasus ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus prend en charge PostgreSQL, MySQL, MariaDB et MongoDB. Il a cependant été créé à l'origine pour PostgreSQL et reste centré sur celui-ci, avec une prise en charge complète et une efficacité maximale pour les sauvegardes PostgreSQL. PostgreSQL garde la priorité, avec les fonctionnalités les plus abouties et un développement continu. Par exemple, Databasus offre un support natif des sauvegardes physiques et WAL pour la reprise après sinistre de PostgreSQL. Databasus est donc avant tout un outil de sauvegarde PostgreSQL ; les autres bases viennent en complément.",
+                  text: "Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB et SQLite. Il a cependant été créé à l'origine pour PostgreSQL et reste centré sur celui-ci, avec une prise en charge complète et une efficacité maximale pour les sauvegardes PostgreSQL. PostgreSQL garde la priorité, avec les fonctionnalités les plus abouties et un développement continu. Par exemple, Databasus offre un support natif des sauvegardes physiques et WAL pour la reprise après sinistre de PostgreSQL. Databasus est donc avant tout un outil de sauvegarde PostgreSQL ; les autres bases viennent en complément.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Databasus peut-il sauvegarder des fichiers ?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Oui. À côté d'une base se trouvent souvent du code, des configurations et des fichiers envoyés par les utilisateurs, comme les médias WordPress ou les volumes Docker. Databasus les sauvegarde aussi, et tout le projet est conservé au même endroit. Vous indiquez les fichiers et dossiers à sauvegarder et excluez ce qui est inutile, comme node_modules, les caches ou les journaux. Databasus se connecte en SSH et lit les fichiers via SFTP, donc rien à installer sur le serveur. Avant l'enregistrement des réglages, il indique combien de données et de fichiers contiendra la sauvegarde, et quels fichiers l'utilisateur SSH ne peut pas lire. La sauvegarde est une archive .tar.gz avec les mêmes planifications, stockages, chiffrement et notifications que les sauvegardes de bases. Pour restaurer, téléchargez l'archive et décompressez-la avec les outils intégrés de Windows et macOS, ou avec tar sous Linux.",
                 },
               },
               {
@@ -867,16 +876,16 @@ export default function Index() {
             </h2>
 
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus prend en charge PostgreSQL, MySQL, MariaDB et MongoDB.
-              Vous pouvez toutes les sauvegarder et les restaurer avec le même
-              outil. PostgreSQL reste néanmoins la priorité principale
+              Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB et
+              SQLite. Vous pouvez toutes les sauvegarder avec le même outil.
+              PostgreSQL reste néanmoins la priorité principale
             </p>
           </div>
 
           {/* Databases list */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
             {/* PostgreSQL */}
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -910,7 +919,7 @@ export default function Index() {
             </div>
 
             {/* MySQL */}
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -943,7 +952,7 @@ export default function Index() {
             </div>
 
             {/* MariaDB */}
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -976,7 +985,7 @@ export default function Index() {
             </div>
 
             {/* MongoDB */}
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1001,6 +1010,68 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/fr/mongodb-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  En savoir plus →
+                </a>
+              </div>
+            </div>
+
+            {/* SQLite */}
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite est la base de données la plus déployée au monde.
+                Sauvegardez les bases de vos applications directement sur leur
+                serveur, sans rien y installer
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="/fr/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  En savoir plus →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="Fichiers"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                Fichiers
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus est fait pour les bases de données, mais à côté se trouve souvent autre chose à sauvegarder : du code, des configurations ou des fichiers envoyés. Databasus sauvegarde aussi ces fichiers
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   En savoir plus →
@@ -1535,8 +1606,8 @@ export default function Index() {
               question="Quelles bases de données Databasus prend-il en charge ?"
               answer={
                 <>
-                  Databasus prend en charge PostgreSQL, MySQL, MariaDB et
-                  MongoDB. Il a cependant été créé à l&apos;origine pour
+                  Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB
+                  et SQLite. Il a cependant été créé à l&apos;origine pour
                   PostgreSQL et reste centré sur celui-ci, avec une prise en
                   charge complète et une efficacité maximale pour les
                   sauvegardes PostgreSQL.
@@ -1554,7 +1625,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="Databasus peut-il sauvegarder des fichiers ?"
+              answer={
+                <>
+                  Oui. À côté d&apos;une base se trouvent souvent du code, des configurations et des fichiers envoyés par les utilisateurs, comme les médias WordPress ou les volumes Docker. Databasus les sauvegarde aussi, et tout le projet est conservé au même endroit.
+                  <br />
+                  <br />
+                  Vous indiquez les fichiers et dossiers à sauvegarder et excluez ce qui est inutile, comme node_modules, les caches ou les journaux. Databasus se connecte en SSH et lit les fichiers via SFTP, donc rien à installer sur le serveur. Avant l&apos;enregistrement des réglages, il indique combien de données et de fichiers contiendra la sauvegarde, et quels fichiers l&apos;utilisateur SSH ne peut pas lire.
+                  <br />
+                  <br />
+                  La sauvegarde est une archive .tar.gz avec les mêmes planifications, stockages, chiffrement et notifications que les sauvegardes de bases. Pour restaurer, téléchargez l&apos;archive et décompressez-la avec les outils intégrés de Windows et macOS, ou avec tar sous Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="Quels types de sauvegarde Databasus prend-il en charge ?"
               answer={
                 <>
@@ -1622,7 +1709,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="Comment l’IA est-elle utilisée dans le développement de Databasus ?"
               answer={
                 <>
@@ -1648,7 +1735,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="Comment rejoindre la communauté Databasus ?"
               answer={
                 <>
@@ -1679,7 +1766,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="J'ai oublié l'e-mail ou le mot de passe de l'administrateur"
               answer={
                 <>
@@ -1721,16 +1808,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

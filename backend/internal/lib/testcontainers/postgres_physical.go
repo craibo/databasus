@@ -40,6 +40,7 @@ type physicalPostgresOptions struct {
 	shouldSpreadCheckpoints       bool
 	shouldDisableAutovacuum       bool
 	maxConnections                int
+	maxWorkerProcesses            int
 	maxPreparedTransactions       int
 	maxWalSenders                 int
 	walKeepSizeMB                 int
@@ -84,6 +85,12 @@ func WithWalKeepSize(megabytes int) PhysicalPostgresOption {
 // "insufficient parameter settings" case.
 func WithMaxConnections(connections int) PhysicalPostgresOption {
 	return func(o *physicalPostgresOptions) { o.maxConnections = connections }
+}
+
+// WithMaxWorkerProcesses raises max_worker_processes above the image default, which WAL replay
+// also requires of the restored cluster.
+func WithMaxWorkerProcesses(processes int) PhysicalPostgresOption {
+	return func(options *physicalPostgresOptions) { options.maxWorkerProcesses = processes }
 }
 
 func WithMaxPreparedTransactions(transactions int) PhysicalPostgresOption {
@@ -197,6 +204,10 @@ func physicalPostgresCmd(opts physicalPostgresOptions) []string {
 		cmd = append(cmd, "-c", fmt.Sprintf("max_connections=%d", opts.maxConnections))
 	}
 
+	if opts.maxWorkerProcesses > 0 {
+		cmd = append(cmd, "-c", fmt.Sprintf("max_worker_processes=%d", opts.maxWorkerProcesses))
+	}
+
 	if opts.maxPreparedTransactions > 0 {
 		cmd = append(cmd, "-c", fmt.Sprintf("max_prepared_transactions=%d", opts.maxPreparedTransactions))
 	}
@@ -266,7 +277,11 @@ func resolvePhysicalPostgresOptions(opts []PhysicalPostgresOption) physicalPostg
 }
 
 func physicalPostgresRequest(image string, options physicalPostgresOptions) testcontainers.ContainerRequest {
-	files := []testcontainers.ContainerFile{summarizerInitScript(options.shouldSummarizeWal)}
+	var files []testcontainers.ContainerFile
+	if hasWalSummarizer(image) {
+		files = append(files, summarizerInitScript(options.shouldSummarizeWal))
+	}
+
 	if !options.shouldOmitReplicationHbaEntry {
 		files = append(files, allowReplicationInitScript())
 	}

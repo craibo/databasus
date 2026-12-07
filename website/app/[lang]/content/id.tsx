@@ -111,7 +111,8 @@ export default function Index() {
               "Open source dan gratis",
               "Mendukung PostgreSQL 12-19",
               "Kompresi backup dan enkripsi AES-256-GCM",
-              "Mendukung PostgreSQL, MySQL, MariaDB, dan MongoDB",
+              "Mendukung PostgreSQL, MySQL, MariaDB, MongoDB, dan SQLite",
+              "Backup file dan folder di samping database",
               "Kebijakan retensi: jangka waktu, jumlah, GFS, dan batas ukuran",
               "Point-in-Time Recovery (PITR) dengan pengarsipan WAL",
               "Verifikasi restore: pengujian restore otomatis di container Docker database sungguhan",
@@ -225,7 +226,15 @@ export default function Index() {
                 name: "Database apa saja yang didukung Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus mendukung PostgreSQL, MySQL, MariaDB, dan MongoDB. Namun, Databasus awalnya dibuat khusus untuk PostgreSQL dan tetap berfokus padanya, dengan dukungan 100% dan efisiensi maksimal untuk backup PostgreSQL. Meskipun MySQL, MariaDB, dan MongoDB juga didukung, PostgreSQL tetap menjadi prioritas utama dengan fitur paling optimal dan pengembangan berkelanjutan. Misalnya, Databasus menyediakan dukungan native untuk backup fisik dan WAL bagi pemulihan bencana PostgreSQL. Jadi, Databasus pada dasarnya adalah alat backup PostgreSQL; database lain merupakan perluasan dukungannya.",
+                  text: "Databasus mendukung PostgreSQL, MySQL, MariaDB, MongoDB, dan SQLite. Namun, Databasus awalnya dibuat khusus untuk PostgreSQL dan tetap berfokus padanya, dengan dukungan 100% dan efisiensi maksimal untuk backup PostgreSQL. Meskipun MySQL, MariaDB, MongoDB, dan SQLite juga didukung, PostgreSQL tetap menjadi prioritas utama dengan fitur paling optimal dan pengembangan berkelanjutan. Misalnya, Databasus menyediakan dukungan native untuk backup fisik dan WAL bagi pemulihan bencana PostgreSQL. Jadi, Databasus pada dasarnya adalah alat backup PostgreSQL; database lain merupakan perluasan dukungannya.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Apakah Databasus bisa mem-backup file?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Bisa. Di samping database biasanya ada kode, konfigurasi, dan file yang diunggah pengguna, seperti media WordPress atau volume Docker. Databasus juga mem-backup semuanya, jadi seluruh proyek tersimpan di satu tempat. Kamu menuliskan file dan folder yang mau disimpan, lalu mengecualikan yang tidak perlu, seperti node_modules, cache, atau log. Databasus terhubung lewat SSH dan membaca file melalui SFTP, jadi tidak ada yang perlu dipasang di server. Sebelum pengaturan disimpan, Databasus menunjukkan berapa banyak data dan file yang akan masuk ke backup, serta file mana yang tidak bisa dibaca pengguna SSH. Backup berupa arsip .tar.gz dengan jadwal, penyimpanan, enkripsi, dan notifikasi yang sama seperti backup database. Untuk restore, unduh arsipnya lalu ekstrak dengan alat bawaan Windows dan macOS, atau dengan tar di Linux.",
                 },
               },
               {
@@ -708,13 +717,13 @@ export default function Index() {
               Database yang didukung
             </h2>
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus mendukung PostgreSQL, MySQL, MariaDB, dan MongoDB. Kamu bisa melakukan
-              backup dan restore semuanya dengan alat yang sama. Fokus utamanya PostgreSQL, tetapi
-              MySQL, MariaDB, dan MongoDB juga didukung
+              Databasus mendukung PostgreSQL, MySQL, MariaDB, MongoDB, dan SQLite. Semuanya bisa
+              di-backup dengan alat yang sama. Fokus utamanya PostgreSQL, tetapi MySQL, MariaDB,
+              MongoDB, dan SQLite juga didukung
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -743,7 +752,7 @@ export default function Index() {
                 </a>
               </p>
             </div>
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -770,7 +779,7 @@ export default function Index() {
                 </a>
               </div>
             </div>
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -797,7 +806,7 @@ export default function Index() {
                 </a>
               </div>
             </div>
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -818,6 +827,62 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href={getLocalizedUrl("id", "mongodb-backup")}
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Selengkapnya →
+                </a>
+              </div>
+            </div>
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite adalah database yang paling banyak dipakai di dunia. Backup database
+                aplikasimu langsung di servernya, tanpa memasang apa pun di sana
+              </p>
+              <div className="text-center mt-auto">
+                <a
+                  href={getLocalizedUrl("id", "sqlite-backup")}
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Selengkapnya →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="File"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                File
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus memang untuk database, tetapi di sampingnya sering ada hal lain yang perlu di-backup: kode, konfigurasi, atau unggahan. Databasus juga bisa mem-backup file tersebut
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Selengkapnya →
@@ -1269,12 +1334,14 @@ export default function Index() {
               question="Database apa saja yang didukung Databasus?"
               answer={
                 <>
-                  Databasus mendukung PostgreSQL, MySQL, MariaDB, dan MongoDB. Namun, Databasus
+                  Databasus mendukung PostgreSQL, MySQL, MariaDB, MongoDB, dan SQLite. Namun,
+                  Databasus
                   awalnya dibuat khusus untuk PostgreSQL dan tetap berfokus padanya, dengan dukungan
                   100% dan efisiensi maksimal untuk backup PostgreSQL.
                   <br />
                   <br />
-                  Meskipun MySQL, MariaDB, dan MongoDB juga didukung, PostgreSQL tetap menjadi
+                  Meskipun MySQL, MariaDB, MongoDB, dan SQLite juga didukung, PostgreSQL tetap
+                  menjadi
                   prioritas utama dengan fitur paling optimal dan pengembangan berkelanjutan.
                   <br />
                   <br />
@@ -1285,7 +1352,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="Apakah Databasus bisa mem-backup file?"
+              answer={
+                <>
+                  Bisa. Di samping database biasanya ada kode, konfigurasi, dan file yang diunggah pengguna, seperti media WordPress atau volume Docker. Databasus juga mem-backup semuanya, jadi seluruh proyek tersimpan di satu tempat.
+                  <br />
+                  <br />
+                  Kamu menuliskan file dan folder yang mau disimpan, lalu mengecualikan yang tidak perlu, seperti node_modules, cache, atau log. Databasus terhubung lewat SSH dan membaca file melalui SFTP, jadi tidak ada yang perlu dipasang di server. Sebelum pengaturan disimpan, Databasus menunjukkan berapa banyak data dan file yang akan masuk ke backup, serta file mana yang tidak bisa dibaca pengguna SSH.
+                  <br />
+                  <br />
+                  Backup berupa arsip .tar.gz dengan jadwal, penyimpanan, enkripsi, dan notifikasi yang sama seperti backup database. Untuk restore, unduh arsipnya lalu ekstrak dengan alat bawaan Windows dan macOS, atau dengan tar di Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="Jenis backup apa saja yang didukung Databasus?"
               answer={
                 <>
@@ -1340,7 +1423,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="Bagaimana AI digunakan dalam pengembangan Databasus?"
               answer={
                 <>
@@ -1365,7 +1448,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="Bagaimana cara bergabung dengan komunitas Databasus?"
               answer={
                 <>
@@ -1394,7 +1477,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="Saya lupa email atau password admin"
               answer={
                 <>
@@ -1429,16 +1512,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

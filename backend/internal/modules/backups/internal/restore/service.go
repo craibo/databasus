@@ -251,6 +251,7 @@ func (s *Service) openTarget(
 		SourceDatabaseID:   backup.DatabaseID,
 		SourceDatabaseType: backupDatabase.Type,
 		Target:             target,
+		BackupVersion:      backup.DatabaseVersion,
 		IsTimescaleDB:      backup.TimescaledbVersion != "",
 		Logger:             s.logger,
 	})
@@ -261,6 +262,8 @@ func (s *Service) openTarget(
 
 	switch {
 	case err == nil:
+	case errors.Is(err, pipeline.ErrRestoreNotSupported):
+		return nil, ErrBackupNotRestorable
 	case errors.Is(err, pipeline.ErrTargetOfAnotherEngine):
 		return nil, ErrTargetOfAnotherEngine
 	case errors.Is(err, pipeline.ErrTargetVersionTooOld):

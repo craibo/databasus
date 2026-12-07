@@ -120,6 +120,7 @@ test.use({
           databaseId: database.id,
           isAutomaticVerificationEnabled: false,
           scheduleType: 'AFTER_BACKUP',
+          afterBackupKinds: [],
           schedule: { type: 'DAILY', timeOfDay: '00:00' },
           notificationTriggers: [],
         },

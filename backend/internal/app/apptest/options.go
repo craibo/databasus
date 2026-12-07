@@ -30,11 +30,16 @@ type settings struct {
 	// storage. Without it the application starts in the manual mode with nothing selected, so a test
 	// of another module can delete its only storage and gets no Databasus backup uploads.
 	isEveryStorageDatabasusBackupKept bool
+	// isRegistrationKeptClosed keeps the product default of closed external registration. Without it
+	// SignUp opens registration after the first account, so tests of other modules sign up as many
+	// users as they need.
+	isRegistrationKeptClosed bool
 	// recoveryMaxArchiveBytes is zero for the configured limit.
 	recoveryMaxArchiveBytes int64
 	publicURL               string
 	clientToolsDir          string
 	agentBinariesDir        string
+	sqliteReaderBuildsDir   string
 	logSink                 slog.Handler
 	// notificationDeliveryTimeout is zero for the timeout the server uses.
 	notificationDeliveryTimeout time.Duration
@@ -42,6 +47,8 @@ type settings struct {
 	walStreamTimings            *backups.WalStreamTimings
 	storageWriteIncidentTimings *backups.StorageWriteIncidentTimings
 	storageFileTimings          *storages.FileTimings
+	// fileScanTimeLimit is zero for the limit the server uses.
+	fileScanTimeLimit time.Duration
 	// inspectDisk is nil for the real free space of the disk.
 	inspectDisk func(path string) (diskusage.Usage, error)
 }
@@ -93,6 +100,14 @@ func WithLogSink(sink slog.Handler) Option {
 func WithNotificationDeliveryTimeout(timeout time.Duration) Option {
 	return func(applied *settings) {
 		applied.notificationDeliveryTimeout = timeout
+	}
+}
+
+// WithFileScanTimeLimit builds an instance that fails a file scan after limit, so a test reaches the
+// limit without waiting 30 minutes.
+func WithFileScanTimeLimit(limit time.Duration) Option {
+	return func(applied *settings) {
+		applied.fileScanTimeLimit = limit
 	}
 }
 
@@ -148,6 +163,14 @@ func WithPublicURL(publicURL string) Option {
 	}
 }
 
+// WithDefaultInstanceSettings keeps external registration closed after the first account signs up,
+// as on a fresh instance.
+func WithDefaultInstanceSettings() Option {
+	return func(applied *settings) {
+		applied.isRegistrationKeptClosed = true
+	}
+}
+
 func WithPhysicalBackupLoops() Option {
 	return func(applied *settings) {
 		applied.isPhysicalBackupLoopsEnabled = true
@@ -183,4 +206,8 @@ func WithDiskUsage(inspectDisk func(path string) (diskusage.Usage, error)) Optio
 // The real agent keeps its own time, so serving its binaries also selects the system clock.
 func WithAgentBinariesDir(directory string) Option {
 	return func(applied *settings) { applied.agentBinariesDir = directory }
+}
+
+func WithSqliteReaderBuildsDir(directory string) Option {
+	return func(applied *settings) { applied.sqliteReaderBuildsDir = directory }
 }

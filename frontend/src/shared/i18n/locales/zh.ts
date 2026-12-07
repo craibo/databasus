@@ -126,6 +126,7 @@ export const zh: typeof en = {
     cleanupPending:
       '文件清理仍在进行中。请等待清理完成，或逐个删除受影响的存储，并确认剩余文件需要手动删除。',
     alreadyMember: '该用户已经是工作区成员。',
+    userNotFound: '没有使用此邮箱的账户。',
     cannotChangeOwnRole: '你不能更改自己在工作区中的角色。',
     ownerRequiresTransfer: '不能更改或移除所有者。请先将所有权转让给其他成员。',
     workspaceNotEmpty: '工作区中仍有数据库。请先删除这些数据库，再删除工作区。',
@@ -163,6 +164,8 @@ export const zh: typeof en = {
     signInCodeResentTooSoon: '验证码发送不到一分钟，请稍等一分钟后再请求新的验证码。',
     rateLimited: '尝试次数过多，请稍后重试。',
     emailNotConfigured: '实例没有配置邮件服务器。',
+    invitationNotFound: '邀请不存在或已过期。',
+    publicUrlNotConfigured: '实例没有配置公开地址。设置 DATABASUS_URL 后才能通过邮件发送邀请链接。',
     adminEmailMissing: '你的账号没有可以接收测试邮件的有效邮箱地址。',
     invalidRequest: '服务器认为请求无效并已拒绝。请刷新页面后重试。',
     notFound: '未找到所请求的内容，它可能已被删除。',
@@ -172,7 +175,6 @@ export const zh: typeof en = {
     humanVerificationFailed: '人机验证未通过，请完成验证后重试。',
     emailNotFound: '未找到使用此邮箱的账户。请检查邮箱地址。',
     passwordIncorrect: '密码不正确。',
-    registrationIncomplete: '注册尚未完成。请使用此邮箱注册以接受邀请。',
     passwordNotSet: '此账户尚未设置密码。',
     passwordNotSetGoogle: '此账户尚未设置密码。请通过 Google 登录。',
     passwordNotSetGithub: '此账户尚未设置密码。请通过 GitHub 登录。',
@@ -279,11 +281,13 @@ export const zh: typeof en = {
     title: 'Databasus 设置',
     externalRegistrations: {
       title: '允许外部注册',
-      description: '开启后，新用户可以自行注册 Databasus 账号。关闭后，新用户只能通过邀请注册。',
+      description:
+        '默认关闭。开启后，任何人都可以在登录页面注册账号。关闭后，新成员通过工作区管理员创建的邀请链接加入。',
     },
     memberInvitations: {
       title: '允许成员邀请',
-      description: '开启后，现有成员可以邀请新用户加入 Databasus。关闭后，只有管理员能邀请用户。',
+      description:
+        '开启后，不是实例管理员的工作区管理员也可以创建邀请链接。关闭后，只有实例管理员能邀请新成员。',
     },
     memberWorkspaceCreation: {
       title: '允许成员创建工作区',
@@ -330,6 +334,8 @@ export const zh: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
+      files: '文件',
     },
     sslModes: {
       disable: '禁用',
@@ -421,6 +427,7 @@ export const zh: typeof en = {
       clientKey: '客户端私钥',
       serverCaCertificate: '服务器 CA 证书',
       includeSchemas: '包含的模式',
+      includeTables: '包含的表',
       excludeTables: '排除的表',
       excludeWholeTables: '整表排除',
       excludeTableData: '排除表数据',
@@ -465,6 +472,9 @@ export const zh: typeof en = {
       },
       cpuCountTooltip:
         '备份和恢复时使用的 CPU 核心数。数值越大，速度可能越快，但占用的资源也越多。',
+      includeTablesPlaceholder: '所有表（默认）',
+      includeTablesTooltip:
+        '仅备份这些表和视图。留空则备份整个数据库。名称必须完全匹配（区分大小写），不支持通配模式。“排除的表”中列出的表不会备份。存储过程、函数和事件仍按整个数据库备份。只有当视图的基表也在列表中时，视图才能恢复。可以粘贴以逗号或换行分隔的列表。',
       excludeTablesPlaceholder: '未排除任何表',
       excludeTablesTooltip: '不纳入备份的表名。可以粘贴以逗号或换行分隔的列表。',
       serverCaCertificateTooltip:
@@ -515,6 +525,79 @@ export const zh: typeof en = {
     },
     show: {
       galeraDisableSkipped: '恢复时不禁用',
+    },
+    sqlite: {
+      filePath: '数据库文件',
+      filePathTooltip:
+        '服务器上 SQLite 数据库文件的绝对路径。SSH 用户需要能读取这个文件；在 WAL 模式下还需要能读取它的 -wal 和 -shm 文件。',
+      hostTooltip:
+        '存放数据库文件的服务器。Databasus 通过 SSH 登录，并用自己的程序复制文件，所以服务器上不需要 sqlite3。支持 amd64 和 arm64 架构的 Linux 服务器。',
+    },
+    files: {
+      hostTooltip:
+        '存放文件的服务器。Databasus 通过 SSH 登录并经 SFTP 读取文件，因此服务器无需安装额外程序。',
+      paths: {
+        label: '路径',
+        tooltip:
+          '要备份的文件和文件夹的绝对路径。文件夹会连同其全部内容一起备份。可以粘贴多个路径，每行一个。',
+        add: '添加路径',
+        remove: '删除路径 {{number}}',
+        rowLabel: '路径 {{number}}',
+        mustBeAbsolute: '路径必须是绝对路径，并以 / 开头',
+      },
+      patterns: {
+        label: '排除',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'JavaScript 依赖，可由 npm 重新安装',
+          git: 'Git 仓库历史',
+          log: '日志文件',
+          cache: '应用缓存',
+          tmp: '临时文件',
+          pycache: '编译后的 Python 文件',
+        },
+        help: {
+          open: '排除规则的用法',
+          title: '排除规则',
+          name: '不含斜杠的名称匹配任意位置同名的文件或文件夹：node_modules、*.log。* 匹配任意字符，? 匹配一个字符。',
+          wholePath: '以 / 开头的规则匹配一个完整路径：/srv/app/cache。',
+          anySegments: '在完整路径中，** 匹配任意层数的文件夹：/srv/**/cache。',
+          caseSensitive: '规则区分大小写。被排除的文件夹会连同其全部内容一起跳过。',
+        },
+        problems: {
+          tooLong: '规则超过 1024 字节',
+          controlCharacter: '规则包含控制字符',
+          reservedCharacter: '规则不支持字符 [ 和 \\',
+          relativeWithSlash:
+            '含斜杠的规则必须以 / 开头。写 {{name}} 可在任意位置排除该名称，或写完整路径，例如 {{wholePath}}',
+          anySegmentsInName: '** 只能用于以 / 开头的完整路径',
+          anySegmentsNotWhole: '** 必须单独占据路径中的一段，例如 /srv/**/cache',
+        },
+      },
+      scan: {
+        title: '文件统计',
+        running: '正在统计文件...',
+        stop: '停止',
+        scanAgain: '重新统计',
+        stopped: '统计已停止，因此这些数字不完整。',
+        failed: '统计失败',
+        labels: {
+          files: '文件',
+          size: '大小',
+          reading: '正在读取',
+        },
+        result: {
+          toBackUp: '将备份',
+          files: '文件',
+          excluded: '已排除',
+          excludedFiles: '已排除文件',
+          excludedFolders: '已排除文件夹',
+          unmatchedPatterns: '这些模式没有匹配任何内容，请检查是否有拼写错误：',
+          unreadableTitle: '无法读取：{{count}}',
+          unreadableHint: '备份会因这些条目失败。请为 SSH 用户授予读取权限，或将其排除。',
+          excludeUnreadable: '排除这些条目',
+        },
+      },
     },
     sshTunnel: {
       authTypes: {
@@ -653,6 +736,69 @@ export const zh: typeof en = {
           databaseMissing: '连接字符串中缺少数据库名。请使用 dbname=database',
           parseFailed: '无法解析 libpq 连接字符串',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: '无法连接到 SSH 服务器',
+        hint: '请检查 SSH 主机和端口，并确认服务器接受来自 Databasus 的连接。',
+      },
+      badCredentials: {
+        step: 'SSH 服务器拒绝了登录',
+        hint: '请检查 SSH 用户名及其密码或私钥。',
+      },
+      hostPlatformUnsupported: {
+        step: '不支持该服务器平台',
+        hint: 'Databasus 只能备份运行在 amd64 或 arm64 处理器 Linux 服务器上的 SQLite。',
+      },
+      readerNotStarted: {
+        step: 'Databasus 无法在服务器上运行读取程序',
+        hint: 'Databasus 会把一个小程序放到 SSH 用户的主目录并从那里运行。请确认主目录可写，并且没有以 noexec 方式挂载。',
+      },
+      fileNotFound: {
+        step: '找不到数据库文件',
+        hint: '请检查路径。它必须是绝对路径，并指向数据库文件本身。',
+      },
+      fileNotReadable: {
+        step: 'SSH 用户无法读取数据库文件',
+        hint: '请给 SSH 用户这个文件的读取权限，或者用拥有该文件的应用用户登录。',
+      },
+      walShmNotAccessible: {
+        step: 'SSH 用户无法读取 -wal 或 -shm 文件',
+        hint: '数据库处于 WAL 模式，读取它还需要它的 -wal 和 -shm 文件的读取权限。请用应用用户登录，或者在数据库目录上设置 setgid 位，让这些文件继承目录的用户组。',
+      },
+      notSqliteDatabase: {
+        step: '该文件不是 SQLite 数据库',
+        hint: '请确认路径指向 SQLite 3 数据库文件，而不是备份、日志或其他文件。',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: '无法连接到 SSH 服务器',
+        hint: '请检查 SSH 主机和端口，并确认服务器接受来自 Databasus 的连接。',
+      },
+      badCredentials: {
+        step: 'SSH 服务器拒绝登录',
+        hint: '请检查 SSH 用户名及其密码或私钥。',
+      },
+      sftpUnavailable: {
+        step: '服务器未提供 SFTP',
+        hint: '请启用 SSH 服务器的 SFTP 子系统，例如 sshd_config 中的 Subsystem sftp 行。',
+      },
+      fileNotFound: {
+        step: '找不到某个路径',
+        hint: '请确认每个路径都是绝对路径，且在服务器上存在。',
+      },
+      fileNotReadable: {
+        step: 'SSH 用户无法读取某个路径',
+        hint: '请为 SSH 用户授予该路径的读取权限，或使用拥有该权限的用户登录。',
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: '请将这个数据库作为 MongoDB 添加',
+        summary:
+          '这个数据库使用了 DocumentDB，它把 MongoDB 集合存放在 PostgreSQL 里。PostgreSQL 备份无法恢复这些集合，所以请把这个数据库作为 MongoDB 添加到 Databasus，并填写它前面那个兼容 MongoDB 的网关地址。',
       },
     },
     physicalConnectionErrors: {
@@ -857,30 +1003,57 @@ export const zh: typeof en = {
         role: '角色',
         joined: '加入时间',
         actions: '操作',
-        email: '邮箱地址',
-        emailPlaceholder: '输入邮箱地址',
+        user: '用户',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: '添加成员',
+        button: '添加',
+        mode: '添加方式',
+        existingUser: '已有用户',
+        invite: '邀请',
         title: '添加成员',
         submit: '添加成员',
         emailRequired: '请输入邮箱',
-        hint: '如果该用户已存在，会被直接添加；否则会向其发送邀请。',
+        hint: '添加已在此实例上拥有账户的用户。',
+        inviteInstead: '未找到用户。<inviteLink>通过链接邀请</inviteLink>',
         added: '成员已添加',
       },
-      invited: {
-        title: '已邀请用户',
-        sentTo: '邀请已发送至 {{email}}',
-        description:
-          '该用户还没有注册，但已受邀加入工作区。用这个邮箱注册后，将自动成为工作区成员。',
-      },
-      invitedMark: '已邀请',
       roleChanged: '成员角色已更新',
       remove: {
         tooltip: '移除成员',
         title: '移除成员',
         question: '确定要将“{{email}}”从此工作区移除吗？',
         removed: '已移除成员“{{email}}”',
+      },
+      invitations: {
+        mark: '邀请',
+        expires: '{{time}}过期',
+        revoke: {
+          title: '撤销邀请',
+          question: '撤销“{{name}}”的邀请？其链接将失效。',
+          confirm: '撤销',
+          tooltip: '撤销邀请',
+          revoked: '邀请已撤销',
+        },
+        dialog: {
+          hint: '为还没有账户的人创建一次性链接。',
+          name: '临时名称',
+          namePlaceholder: '张伟',
+          nameRequired: '请输入名称',
+          nameHint: '在此人用自己的名字注册之前，成员列表中显示此名称。',
+          sendEmail: '通过邮件发送邀请',
+          recipient: '收件人',
+          emailHint: '此人可以使用任意邮箱注册。',
+          submit: '创建链接',
+        },
+        created: {
+          title: '邀请链接',
+          shownOnce: '请立即复制链接：它只显示一次。链接在 3 天内可用于一次注册。',
+          link: '邀请链接',
+          emailSent: '邀请已发送至 {{email}}。',
+          emailFailed: '邮件发送失败。请自行发送链接。',
+          copyFailed: '无法复制链接。请手动选择并复制。',
+        },
       },
     },
     transferOwnership: {
@@ -932,6 +1105,8 @@ export const zh: typeof en = {
       title: '登录',
       submit: '登录',
       noAccount: '还没有账号？<signUpLink>注册</signUpLink>',
+      emailNotFound:
+        '未找到使用此邮箱的账户。请检查地址，或<docsLink>查看如何找到你的账户</docsLink>。',
       forgotPassword: '忘记密码？',
       setPassword: '设置密码',
       passwordRecoveryHint: '请通过密码找回功能设置密码。',
@@ -959,6 +1134,12 @@ export const zh: typeof en = {
       description: '此实例要求使用身份验证器应用登录。请先连接一个应用再继续。',
       submit: '确认',
       backToSignIn: '返回登录',
+    },
+    invitation: {
+      title: '加入 {{workspaceName}} 工作区',
+      notFound: '邀请不存在或已过期',
+      askForNewLink: '请向邀请你的人索取新的链接。',
+      toSignIn: '前往登录',
     },
     signUp: {
       title: '注册',
@@ -995,7 +1176,26 @@ export const zh: typeof en = {
       saveChanges: '保存更改',
       noChanges: '没有需要保存的更改',
       updated: '个人资料已更新',
-      logout: '退出登录',
+      signOut: '退出登录',
+      devices: {
+        title: '设备',
+        thisDevice: '当前设备',
+        signedInAt: '登录日期：{{date}}',
+        activeNow: '当前活跃',
+        activeAgo: '最近活跃：{{relativeTime}}',
+        signOutEverywhere: '在所有设备上退出登录',
+        signOutEverywhereTitle: '要在所有设备上退出登录吗？',
+        signOutEverywhereDescription: '你需要在每台设备上重新登录，包括这台设备。',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: '其他设备',
+        },
+      },
       changePassword: {
         title: '修改密码',
         newPasswordPlaceholder: '输入新密码',
@@ -1080,6 +1280,8 @@ export const zh: typeof en = {
       afterBackup: '备份后',
       afterBackupHint:
         '每次备份成功后自动运行。如果队列中还有待处理的验证，会将其取消，以免备份快于验证时队列无限增长。',
+      afterBackupKinds: '备份类型',
+      afterBackupKindsRequired: '请至少选择一种备份类型',
       notifications: '通知',
       noNotifications: '无',
     },
@@ -1093,10 +1295,18 @@ export const zh: typeof en = {
       attempt: '第 {{attempt}} 次尝试',
       restoreDuration: '恢复耗时 {{duration}}',
       durationTooltip: '代理报告的恢复与验证总时长。',
+      walRange: 'WAL 范围',
+      restoredTo: '已恢复到 {{time}}',
+      databaseCount: '数据库数：{{count}}',
+      checksums: {
+        verified: '数据校验和已验证',
+        disabledOnSource: '源端未启用数据校验和，因此未检查',
+      },
       fields: {
         createdAt: '创建时间',
         trigger: '触发方式',
         duration: '耗时',
+        restoredCluster: '恢复的集群',
         actions: '操作',
       },
       actions: {
@@ -1129,6 +1339,9 @@ export const zh: typeof en = {
           schemas: '模式',
           tables: '表',
           pgRestoreExitCode: 'pg_restore 退出码',
+          restoredToAt: '恢复到',
+          databases: '数据库数',
+          checksums: '数据校验和',
         },
         tableStats: {
           title: '各表行数',
@@ -1550,6 +1763,9 @@ export const zh: typeof en = {
         sizeTooltip:
           '上方：实际存放在存储（本地、S3、Google Drive 等）中的压缩后备份文件大小。下方（灰色）：备份时数据库未压缩的原始大小。备份通常能压缩到原来的五分之一左右。',
         databaseSize: '{{size}}（数据库大小）',
+        filesSize: '原始 {{size}}',
+        filesSizeTooltip:
+          '上方：存放在存储（本地、S3 等）中的压缩归档。下方（灰色）：压缩前的文件大小。媒体文件和已压缩的文件几乎不会变小。',
         deleteConfirmation: '确定要删除这个备份吗？',
         actions: {
           restore: '从备份恢复',
@@ -1559,6 +1775,9 @@ export const zh: typeof en = {
             mysql: '下载备份文件。可以用 mysql 客户端手动恢复（SQL 转储）',
             mariadb: '下载备份文件。可以用 mariadb 客户端手动恢复（SQL 转储）',
             mongodb: '下载备份文件。可以用 mongorestore 手动恢复（归档格式）',
+            sqlite: '下载数据库文件。恢复时，先停止应用，再用下载的文件替换它的数据库文件',
+            files:
+              '下载 .tar.gz 归档。Windows 11 和 macOS 可用自带工具打开；在 Linux 上请以 root 身份用 tar -xzf 解压，以保留所有者和权限',
             other: '下载备份文件',
           },
         },
@@ -1647,6 +1866,18 @@ export const zh: typeof en = {
           '删除这个全量备份会移除它的整条备份链（所有依赖它的增量备份）。此操作无法撤销。确定继续吗？',
         deleteIncrementalConfirmation:
           '删除这个增量备份会移除所有依赖它的后续增量备份。此操作无法撤销。确定继续吗？',
+        actions: {
+          verifyRestore: '验证恢复：安排代理把这个备份恢复到临时集群并进行检查',
+        },
+        verifyRestore: {
+          title: '验证恢复？',
+          description:
+            '代理会把这个备份连同其链恢复到临时集群，检查数据校验和以及每个数据库能否打开。视备份大小，这可能需要一些时间。<docsLink>了解工作原理</docsLink>',
+          walDescription:
+            '代理会在临时集群中把集群恢复到这个 WAL 范围最后一个可恢复的时刻，检查数据校验和以及每个数据库能否打开。该范围的最后一个事务不包含在这个时刻内。<docsLink>了解工作原理</docsLink>',
+          queue: '加入队列',
+          queued: '恢复验证已加入队列',
+        },
       },
       config: {
         fullBackupCadence: '全量备份频率',
@@ -1833,7 +2064,7 @@ export const zh: typeof en = {
             whatHappened:
               'Databasus 已停止接收更改，因为该地址指向了其他 PostgreSQL 集群。现有备份会保留。',
             whatToDo:
-              '请将路由恢复为原始集群。Databasus 会自动重试，并在经过验证的流恢复后清除此错误。',
+              '请将路由恢复为原始集群。Databasus 会自动重试，并在经过验证的流恢复后清除此错误。受支持的其他 PostgreSQL 主版本的集群（例如通过 pg_upgrade 升级的集群）会被自动接管。',
           },
           streamingStopped: {
             title: '保存已停止',
@@ -2232,7 +2463,7 @@ export const zh: typeof en = {
     title: '主密钥',
     open: '下载主密钥',
     description:
-      'Databasus 使用此密钥加密备份。如果这台服务器丢失，你需要用它来解密备份，包括 Databasus 自身的备份',
+      'Databasus 使用此密钥加密备份。如果这台服务器丢失，你需要用它来解密备份（包括 Databasus 自身的备份）',
     loading: '正在获取密钥…',
     copy: '复制',
     copied: '已复制',
@@ -2414,6 +2645,7 @@ export const zh: typeof en = {
       secretKey: '秘密访问密钥',
       endpoint: '端点',
       folderPrefix: '文件夹前缀',
+      subPath: '子路径',
       prefix: '前缀',
       blobPrefix: 'Blob 前缀',
       virtualHost: '虚拟主机',
@@ -2436,7 +2668,12 @@ export const zh: typeof en = {
       remotePathTooltip: '存放备份的远程目录路径（可选）',
       local: {
         sameMachineWarning:
-          '本地存储会把备份放在运行 Databasus 的同一台机器上。这台机器一旦损坏，备份也会随之丢失，而且备份还可能占满它的磁盘。建议改用 S3 等云存储',
+          '备份存放在运行 Databasus 的机器上，机器损坏时备份会一起丢失。我们推荐使用 S3 等云存储',
+        subPathTooltip:
+          "数据文件夹内用于存放此存储备份的可选文件夹（例如 'nfs/team-a'）。创建后无法修改（否则会丢失备份）。",
+        folderHint: '备份保存在 <folder/>',
+        mountHint:
+          '如需放在另一块磁盘上，请把该磁盘挂载到此文件夹。否则备份会留在 Databasus 所在的磁盘上。',
       },
       s3: {
         cloudflareR2Guide: '如何配合 Cloudflare R2 使用？',

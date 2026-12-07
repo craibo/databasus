@@ -7,6 +7,7 @@ import (
 	"databasus-backend/internal/modules/instancebackups"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/storages"
+	"databasus-backend/internal/modules/users"
 	"databasus-backend/internal/modules/verification"
 	"databasus-backend/internal/modules/workspaces"
 )
@@ -23,6 +24,12 @@ func subscribeToWorkspaceDeleting(
 	workspacesModule.SubscribeToWorkspaceDeleting(databasesModule.OnWorkspaceDeleting)
 	workspacesModule.SubscribeToWorkspaceDeleting(notifiersModule.OnWorkspaceDeleting)
 	workspacesModule.SubscribeToWorkspaceDeleting(storagesModule.OnWorkspaceDeleting)
+}
+
+// subscribeToUserSigningUpByInvitation lets a sign-up with an invitation link make the new user a
+// member of the invited workspace in the same transaction.
+func subscribeToUserSigningUpByInvitation(usersModule users.Module, workspacesModule workspaces.Module) {
+	usersModule.SubscribeToUserSigningUpByInvitation(workspacesModule.OnUserSigningUpByInvitation)
 }
 
 // subscribeToNotifierTransferring lets the databases refuse to move a notifier that a database
@@ -66,4 +73,5 @@ func subscribeToDatabaseEvents(subscriptions databaseSubscriptions) {
 func subscribeToLogicalBackupEvents(backupsModule backups.Module, verificationModule verification.Module) {
 	backupsModule.SubscribeToLogicalBackupCompleted(verificationModule.OnLogicalBackupCompleted)
 	backupsModule.SubscribeToLogicalBackupsDeleting(verificationModule.OnLogicalBackupsDeleting)
+	backupsModule.SubscribeToPhysicalBackupCompleted(verificationModule.OnPhysicalBackupCompleted)
 }

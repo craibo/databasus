@@ -128,6 +128,7 @@ export const fr: typeof en = {
     cleanupPending:
       'Le nettoyage des fichiers est toujours en cours. Attendez sa fin ou supprimez les stockages concernés un par un, en confirmant que les fichiers restants devront être supprimés manuellement.',
     alreadyMember: "Cet utilisateur est déjà membre de l'espace de travail.",
+    userNotFound: 'Aucun compte n’utilise cette adresse e-mail.',
     cannotChangeOwnRole: "Vous ne pouvez pas modifier votre propre rôle dans l'espace de travail.",
     ownerRequiresTransfer:
       "Le propriétaire ne peut être ni modifié ni retiré. Transférez d'abord la propriété à un autre membre.",
@@ -180,6 +181,9 @@ export const fr: typeof en = {
       "Un code a été envoyé il y a moins d'une minute. Attendez une minute avant d'en demander un autre.",
     rateLimited: 'Trop de tentatives. Patientez un peu et réessayez.',
     emailNotConfigured: "L'instance n'a pas de serveur de messagerie configuré.",
+    invitationNotFound: 'Invitation introuvable ou expirée.',
+    publicUrlNotConfigured:
+      'L’instance n’a pas d’adresse publique configurée. Définissez DATABASUS_URL pour envoyer des liens d’invitation par e-mail.',
     adminEmailMissing:
       "Votre compte n'a pas d'adresse e-mail valide à laquelle envoyer un e-mail de test.",
     invalidRequest:
@@ -191,8 +195,6 @@ export const fr: typeof en = {
     humanVerificationFailed: 'La vérification anti-robot a échoué. Effectuez-la et réessayez.',
     emailNotFound: 'Aucun compte ne correspond à cette adresse e-mail. Vérifiez l’adresse.',
     passwordIncorrect: 'Le mot de passe est incorrect.',
-    registrationIncomplete:
-      'L’inscription n’est pas terminée. Inscrivez-vous avec cette adresse e-mail pour accepter votre invitation.',
     passwordNotSet: 'Aucun mot de passe n’est défini pour ce compte.',
     passwordNotSetGoogle:
       'Aucun mot de passe n’est défini pour ce compte. Connectez-vous avec Google.',
@@ -306,12 +308,12 @@ export const fr: typeof en = {
     externalRegistrations: {
       title: 'Autoriser les inscriptions externes',
       description:
-        "Si l'option est activée, les nouveaux utilisateurs peuvent créer un compte dans Databasus. Sinon, ils ne peuvent s'inscrire que sur invitation.",
+        'Désactivé par défaut. Si l’option est activée, tout le monde peut créer un compte depuis l’écran de connexion. Sinon, les nouvelles personnes arrivent par des liens d’invitation que créent les administrateurs des espaces de travail.',
     },
     memberInvitations: {
       title: 'Autoriser les invitations par les membres',
       description:
-        "Si l'option est activée, les membres peuvent inviter de nouveaux utilisateurs dans Databasus. Sinon, seuls les administrateurs peuvent inviter des utilisateurs.",
+        'Si l’option est activée, les administrateurs d’espace de travail qui n’administrent pas l’instance peuvent créer des liens d’invitation. Sinon, seuls les administrateurs de l’instance peuvent inviter de nouvelles personnes.',
     },
     memberWorkspaceCreation: {
       title: 'Les membres peuvent créer des espaces de travail',
@@ -363,6 +365,8 @@ export const fr: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
+      files: 'Fichiers',
     },
     sslModes: {
       disable: 'Désactivé',
@@ -458,6 +462,7 @@ export const fr: typeof en = {
       clientKey: 'Clé client',
       serverCaCertificate: 'Certificat CA du serveur',
       includeSchemas: 'Schémas inclus',
+      includeTables: 'Tables incluses',
       excludeTables: 'Tables exclues',
       excludeWholeTables: 'Tables exclues entièrement',
       excludeTableData: 'Données de tables exclues',
@@ -505,6 +510,9 @@ export const fr: typeof en = {
       },
       cpuCountTooltip:
         'Nombre de cœurs CPU utilisés pour la sauvegarde et la restauration. Une valeur plus élevée peut accélérer ces opérations, mais consomme plus de ressources.',
+      includeTablesPlaceholder: 'Toutes les tables (par défaut)',
+      includeTablesTooltip:
+        "Seules ces tables et vues sont sauvegardées. Laissez vide pour sauvegarder toute la base. Les noms doivent correspondre exactement, majuscules comprises ; les motifs ne sont pas pris en charge. Les tables indiquées dans « Tables exclues » sont laissées de côté. Les procédures, fonctions et événements restent sauvegardés pour toute la base. Une vue n'est restaurée que si ses tables de base figurent aussi dans la liste. Vous pouvez coller une liste séparée par des virgules ou des retours à la ligne.",
       excludeTablesPlaceholder: 'Aucune table exclue',
       excludeTablesTooltip:
         'Noms des tables à exclure de la sauvegarde. Vous pouvez coller une liste séparée par des virgules ou des retours à la ligne.',
@@ -560,6 +568,82 @@ export const fr: typeof en = {
     },
     show: {
       galeraDisableSkipped: 'Non désactivée à la restauration',
+    },
+    sqlite: {
+      filePath: 'Fichier de la base',
+      filePathTooltip:
+        'Le chemin absolu du fichier de la base SQLite sur le serveur. L’utilisateur SSH doit pouvoir le lire et, en mode WAL, lire aussi ses fichiers -wal et -shm.',
+      hostTooltip:
+        'Le serveur qui contient le fichier de la base. Databasus s’y connecte en SSH et copie le fichier avec son propre programme : le serveur n’a pas besoin de sqlite3. Les serveurs Linux en amd64 et arm64 sont pris en charge.',
+    },
+    files: {
+      hostTooltip:
+        "Le serveur qui contient les fichiers. Databasus se connecte en SSH et les lit via SFTP, le serveur n'a donc besoin d'aucun programme supplémentaire.",
+      paths: {
+        label: 'Chemins',
+        tooltip:
+          'Chemins absolus des fichiers et dossiers à sauvegarder. Un dossier est sauvegardé avec tout son contenu. Vous pouvez coller plusieurs chemins, un par ligne.',
+        add: 'Ajouter un chemin',
+        remove: 'Supprimer le chemin {{number}}',
+        rowLabel: 'Chemin {{number}}',
+        mustBeAbsolute: 'Le chemin doit être absolu et commencer par /',
+      },
+      patterns: {
+        label: 'Exclure',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dépendances JavaScript, réinstallées par npm',
+          git: 'Historique du dépôt Git',
+          log: 'Fichiers journaux',
+          cache: 'Caches des applications',
+          tmp: 'Fichiers temporaires',
+          pycache: 'Fichiers Python compilés',
+        },
+        help: {
+          open: "Fonctionnement des motifs d'exclusion",
+          title: "Motifs d'exclusion",
+          name: "Un nom sans barre oblique correspond à un fichier ou dossier de ce nom n'importe où : node_modules, *.log. Un * remplace n'importe quels caractères, un ? en remplace un seul.",
+          wholePath: 'Un motif qui commence par / correspond à un chemin complet : /srv/app/cache.',
+          anySegments:
+            "Dans un chemin complet, ** correspond à n'importe quel nombre de dossiers : /srv/**/cache.",
+          caseSensitive:
+            'Les motifs respectent la casse. Un dossier exclu est ignoré avec tout son contenu.',
+        },
+        problems: {
+          tooLong: 'Le motif dépasse 1024 octets',
+          controlCharacter: 'Le motif contient un caractère de contrôle',
+          reservedCharacter: 'Les caractères [ et \\ ne sont pas pris en charge dans les motifs',
+          relativeWithSlash:
+            "Un motif avec une barre oblique doit commencer par /. Écrivez {{name}} pour exclure ce nom n'importe où, ou un chemin complet comme {{wholePath}}",
+          anySegmentsInName: '** ne fonctionne que dans un chemin complet qui commence par /',
+          anySegmentsNotWhole: '** doit occuper un segment entier du chemin, comme /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Décompte des fichiers',
+        running: 'Décompte des fichiers...',
+        stop: 'Arrêter',
+        scanAgain: 'Recompter',
+        stopped: 'Le décompte a été arrêté, ces chiffres sont donc incomplets.',
+        failed: 'Le décompte a échoué',
+        labels: {
+          files: 'Fichiers',
+          size: 'Taille',
+          reading: 'Lecture',
+        },
+        result: {
+          toBackUp: 'À sauvegarder',
+          files: 'Fichiers',
+          excluded: 'Exclu',
+          excludedFiles: 'Fichiers exclus',
+          excludedFolders: 'Dossiers exclus',
+          unmatchedPatterns: 'Ces motifs ne correspondent à rien. Vérifiez leur orthographe :',
+          unreadableTitle: 'Lecture impossible : {{count}}',
+          unreadableHint:
+            'La sauvegarde échouera sur ces éléments. Donnez le droit de lecture à l’utilisateur SSH ou excluez-les.',
+          excludeUnreadable: 'Les exclure',
+        },
+      },
     },
     sshTunnel: {
       authTypes: {
@@ -712,6 +796,69 @@ export const fr: typeof en = {
             'La chaîne de connexion ne contient pas le nom de la base de données. Utilisez dbname=database',
           parseFailed: "Impossible d'analyser la chaîne de connexion libpq",
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Connexion au serveur SSH impossible',
+        hint: 'Vérifiez l’hôte et le port SSH, et que le serveur accepte les connexions de Databasus.',
+      },
+      badCredentials: {
+        step: 'Le serveur SSH a refusé la connexion',
+        hint: 'Vérifiez le nom d’utilisateur SSH et son mot de passe ou sa clé privée.',
+      },
+      hostPlatformUnsupported: {
+        step: 'La plateforme du serveur n’est pas prise en charge',
+        hint: 'Databasus sauvegarde SQLite uniquement sur des serveurs Linux à processeur amd64 ou arm64.',
+      },
+      readerNotStarted: {
+        step: 'Databasus n’a pas pu lancer son lecteur sur le serveur',
+        hint: 'Databasus dépose un petit programme dans le répertoire personnel de l’utilisateur SSH et le lance depuis cet endroit. Vérifiez que ce répertoire est accessible en écriture et n’est pas monté avec noexec.',
+      },
+      fileNotFound: {
+        step: 'Fichier de la base introuvable',
+        hint: 'Vérifiez le chemin. Il doit être absolu et désigner le fichier de la base lui-même.',
+      },
+      fileNotReadable: {
+        step: 'L’utilisateur SSH ne peut pas lire le fichier de la base',
+        hint: 'Donnez à l’utilisateur SSH le droit de lire le fichier, ou connectez-vous avec l’utilisateur de l’application à qui il appartient.',
+      },
+      walShmNotAccessible: {
+        step: 'L’utilisateur SSH ne peut pas lire le fichier -wal ou -shm',
+        hint: 'La base est en mode WAL : pour la lire, il faut aussi pouvoir lire ses fichiers -wal et -shm. Connectez-vous avec l’utilisateur de l’application, ou activez le bit setgid sur le répertoire de la base pour que ces fichiers reçoivent son groupe.',
+      },
+      notSqliteDatabase: {
+        step: 'Ce fichier n’est pas une base SQLite',
+        hint: 'Vérifiez que le chemin désigne un fichier de base SQLite 3 et non une sauvegarde, un journal ou un autre fichier.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Impossible de se connecter au serveur SSH',
+        hint: "Vérifiez l'hôte et le port SSH, et que le serveur accepte les connexions de Databasus.",
+      },
+      badCredentials: {
+        step: 'Le serveur SSH a refusé la connexion',
+        hint: "Vérifiez le nom d'utilisateur SSH et son mot de passe ou sa clé privée.",
+      },
+      sftpUnavailable: {
+        step: 'Le serveur ne propose pas SFTP',
+        hint: 'Activez le sous-système SFTP du serveur SSH, par exemple la ligne Subsystem sftp de sshd_config.',
+      },
+      fileNotFound: {
+        step: 'Un chemin est introuvable',
+        hint: 'Vérifiez que chaque chemin est absolu et existe sur le serveur.',
+      },
+      fileNotReadable: {
+        step: "L'utilisateur SSH ne peut pas lire un chemin",
+        hint: "Donnez à l'utilisateur SSH le droit de lecture sur ce chemin, ou connectez-vous avec un utilisateur qui l'a.",
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Utilisez MongoDB pour cette base de données',
+        summary:
+          'Cette base de données utilise DocumentDB, qui stocke des collections MongoDB dans PostgreSQL. Une sauvegarde PostgreSQL ne peut pas restaurer ces collections : ajoutez donc la base de données à Databasus en tant que MongoDB, avec l’adresse de sa passerelle compatible MongoDB.',
       },
     },
     physicalConnectionErrors: {
@@ -939,30 +1086,59 @@ export const fr: typeof en = {
         role: 'Rôle',
         joined: 'Ajouté le',
         actions: 'Actions',
-        email: 'Adresse e-mail',
-        emailPlaceholder: "Saisissez l'adresse e-mail",
+        user: 'Utilisateur',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Ajouter un membre',
+        button: 'Ajouter',
+        mode: 'Mode d’ajout',
+        existingUser: 'Utilisateur existant',
+        invite: 'Inviter',
         title: 'Ajouter un membre',
         submit: 'Ajouter',
         emailRequired: "L'adresse e-mail est obligatoire",
-        hint: "Si l'utilisateur existe déjà, il est ajouté directement. Sinon, une invitation lui est envoyée.",
+        hint: 'Ajoutez un utilisateur qui a déjà un compte sur cette instance.',
+        inviteInstead: 'Aucun utilisateur trouvé. <inviteLink>Inviter par lien</inviteLink>',
         added: 'Membre ajouté',
       },
-      invited: {
-        title: 'Utilisateur invité',
-        sentTo: 'Invitation envoyée à {{email}}',
-        description:
-          "Cet utilisateur n'a pas encore de compte, mais il a été invité dans l'espace de travail. Dès qu'il s'inscrira avec cette adresse e-mail, il en deviendra automatiquement membre.",
-      },
-      invitedMark: 'Invité',
       roleChanged: 'Rôle du membre modifié',
       remove: {
         tooltip: 'Supprimer le membre',
         title: 'Supprimer le membre',
         question: 'Voulez-vous vraiment supprimer « {{email}} » de cet espace de travail ?',
         removed: 'Membre « {{email}} » supprimé',
+      },
+      invitations: {
+        mark: 'Invitation',
+        expires: 'Expire {{time}}',
+        revoke: {
+          title: 'Révoquer l’invitation',
+          question: 'Révoquer l’invitation de « {{name}} » ? Son lien ne fonctionnera plus.',
+          confirm: 'Révoquer',
+          tooltip: 'Révoquer l’invitation',
+          revoked: 'Invitation révoquée',
+        },
+        dialog: {
+          hint: 'Créez un lien à usage unique pour une personne qui n’a pas encore de compte.',
+          name: 'Nom temporaire',
+          namePlaceholder: 'Jean',
+          nameRequired: 'Saisissez un nom',
+          nameHint:
+            'Affiché dans la liste des membres jusqu’à ce que la personne s’inscrive avec son propre nom.',
+          sendEmail: 'Envoyer l’invitation par e-mail',
+          recipient: 'Destinataire',
+          emailHint: 'La personne peut s’inscrire avec n’importe quelle adresse e-mail.',
+          submit: 'Créer le lien',
+        },
+        created: {
+          title: 'Lien d’invitation',
+          shownOnce:
+            'Copiez le lien maintenant : il n’est affiché qu’une fois. Il permet une inscription pendant 3 jours.',
+          link: 'Lien d’invitation',
+          emailSent: 'L’invitation a été envoyée à {{email}}.',
+          emailFailed: 'L’e-mail n’a pas pu être envoyé. Envoyez le lien vous-même.',
+          copyFailed: 'Impossible de copier le lien. Sélectionnez-le et copiez-le manuellement.',
+        },
       },
     },
     transferOwnership: {
@@ -1014,6 +1190,8 @@ export const fr: typeof en = {
       title: 'Connexion',
       submit: 'Se connecter',
       noAccount: 'Pas encore de compte ? <signUpLink>Inscrivez-vous</signUpLink>',
+      emailNotFound:
+        'Aucun compte ne correspond à cette adresse e-mail. Vérifiez-la ou <docsLink>retrouvez votre compte</docsLink>.',
       forgotPassword: 'Mot de passe oublié ?',
       setPassword: 'Définir un mot de passe',
       passwordRecoveryHint: 'Utilisez la récupération de mot de passe pour en définir un.',
@@ -1045,6 +1223,12 @@ export const fr: typeof en = {
         "Cette instance exige une application d'authentification pour se connecter. Associez-en une maintenant pour continuer.",
       submit: 'Confirmer',
       backToSignIn: 'Retour à la connexion',
+    },
+    invitation: {
+      title: 'Rejoindre l’espace de travail {{workspaceName}}',
+      notFound: 'Invitation introuvable ou expirée',
+      askForNewLink: 'Demandez un nouveau lien à la personne qui vous a invité.',
+      toSignIn: 'Aller à la connexion',
     },
     signUp: {
       title: 'Inscription',
@@ -1085,7 +1269,27 @@ export const fr: typeof en = {
       saveChanges: 'Enregistrer les modifications',
       noChanges: 'Aucune modification à enregistrer',
       updated: 'Profil mis à jour',
-      logout: 'Se déconnecter',
+      signOut: 'Se déconnecter',
+      devices: {
+        title: 'Appareils',
+        thisDevice: 'Cet appareil',
+        signedInAt: 'Connecté le {{date}}',
+        activeNow: 'Actif maintenant',
+        activeAgo: 'Actif {{relativeTime}}',
+        signOutEverywhere: 'Se déconnecter de tous les appareils',
+        signOutEverywhereTitle: 'Se déconnecter de tous les appareils ?',
+        signOutEverywhereDescription:
+          'Vous devrez vous reconnecter sur chaque appareil, y compris celui-ci.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Autre appareil',
+        },
+      },
       changePassword: {
         title: 'Changer le mot de passe',
         newPasswordPlaceholder: 'Saisissez le nouveau mot de passe',
@@ -1176,6 +1380,8 @@ export const fr: typeof en = {
       afterBackup: 'Après chaque sauvegarde',
       afterBackupHint:
         'Se lance automatiquement après chaque sauvegarde réussie. Les vérifications encore en attente dans la file sont annulées, pour que la file ne grossisse pas sans fin quand les sauvegardes vont plus vite que les vérifications.',
+      afterBackupKinds: 'Types de sauvegarde',
+      afterBackupKindsRequired: 'Choisissez au moins un type de sauvegarde',
       notifications: 'Notifications',
       noNotifications: 'Aucune',
     },
@@ -1190,10 +1396,19 @@ export const fr: typeof en = {
       attempt: 'tentative {{attempt}}',
       restoreDuration: 'restauration : {{duration}}',
       durationTooltip: "Durée de restauration + vérification communiquée par l'agent.",
+      walRange: 'Plage de WAL',
+      restoredTo: 'Restauré à {{time}}',
+      databaseCount: 'Bases de données : {{count}}',
+      checksums: {
+        verified: 'Sommes de contrôle des données vérifiées',
+        disabledOnSource:
+          "Les sommes de contrôle des données sont désactivées sur la source et n'ont pas été vérifiées",
+      },
       fields: {
         createdAt: 'Créée le',
         trigger: 'Déclenchement',
         duration: 'Durée',
+        restoredCluster: 'Cluster restauré',
         actions: 'Actions',
       },
       actions: {
@@ -1228,6 +1443,9 @@ export const fr: typeof en = {
           schemas: 'Schémas',
           tables: 'Tables',
           pgRestoreExitCode: 'Code de sortie de pg_restore',
+          restoredToAt: 'Restauré à',
+          databases: 'Bases de données',
+          checksums: 'Sommes de contrôle des données',
         },
         tableStats: {
           title: 'Nombre de lignes par table',
@@ -1665,6 +1883,9 @@ export const fr: typeof en = {
         sizeTooltip:
           "En haut : la taille du fichier de sauvegarde compressé réellement conservé dans le stockage (local, S3, Google Drive, etc.). En bas (en gris) : la taille d'origine de la base de données non compressée au moment de la sauvegarde. Une sauvegarde est en général environ 5 fois plus petite que la base.",
         databaseSize: '{{size}} (taille de la base)',
+        filesSize: '{{size}} brut',
+        filesSizeTooltip:
+          'En haut : l’archive compressée conservée dans le stockage (local, S3, etc.). En bas (en gris) : la taille des fichiers avant compression. Les médias et les fichiers déjà compressés réduisent à peine.',
         deleteConfirmation: 'Voulez-vous vraiment supprimer cette sauvegarde ?',
         actions: {
           restore: 'Restaurer depuis la sauvegarde',
@@ -1679,6 +1900,10 @@ export const fr: typeof en = {
               'Télécharger le fichier de sauvegarde. Il peut être restauré manuellement avec le client mariadb (dump SQL)',
             mongodb:
               'Télécharger le fichier de sauvegarde. Il peut être restauré manuellement avec mongorestore (archive)',
+            sqlite:
+              'Télécharger le fichier de la base. Pour la restaurer, arrêtez l’application et mettez le fichier téléchargé à la place de son fichier de base',
+            files:
+              "Télécharger l'archive .tar.gz. Windows 11 et macOS l'ouvrent avec leurs outils intégrés ; sous Linux, extrayez-la avec tar -xzf en root pour conserver les propriétaires et les permissions",
             other: 'Télécharger le fichier de sauvegarde',
           },
         },
@@ -1774,6 +1999,19 @@ export const fr: typeof en = {
           'Si vous supprimez cette sauvegarde complète, toute sa chaîne disparaît avec elle (toutes les sauvegardes incrémentales qui en dépendent). Cette action est irréversible. Continuer ?',
         deleteIncrementalConfirmation:
           'Si vous supprimez cette sauvegarde incrémentale, toutes les incrémentales suivantes qui en dépendent disparaissent avec elle. Cette action est irréversible. Continuer ?',
+        actions: {
+          verifyRestore:
+            'Vérifier la restauration : un agent restaurera cette sauvegarde dans un cluster temporaire et le vérifiera',
+        },
+        verifyRestore: {
+          title: 'Vérifier la restauration ?',
+          description:
+            "Un agent restaurera cette sauvegarde avec sa chaîne dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. Selon la taille de la sauvegarde, cela peut prendre un moment. <docsLink>Comment ça marche ?</docsLink>",
+          walDescription:
+            "Un agent restaurera le cluster au dernier moment restaurable de cette plage de WAL dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. La dernière transaction de la plage ne fait pas partie de ce moment. <docsLink>Comment ça marche ?</docsLink>",
+          queue: "Mettre en file d'attente",
+          queued: "Vérification de restauration mise en file d'attente",
+        },
       },
       config: {
         fullBackupCadence: 'Fréquence des sauvegardes complètes',
@@ -1984,7 +2222,7 @@ export const fr: typeof en = {
             whatHappened:
               'Databasus a arrêté de recevoir les modifications car l’adresse mène à un autre cluster PostgreSQL. Les sauvegardes existantes sont conservées.',
             whatToDo:
-              'Rétablissez le routage vers le cluster d’origine. Databasus réessaie automatiquement et efface cette erreur après la reprise du flux vérifié.',
+              'Rétablissez le routage vers le cluster d’origine. Databasus réessaie automatiquement et efface cette erreur après la reprise du flux vérifié. Un cluster d’une autre version majeure de PostgreSQL prise en charge, par exemple mis à niveau avec pg_upgrade, est adopté automatiquement.',
           },
           streamingStopped: {
             title: "L'enregistrement s'est arrêté",
@@ -2432,7 +2670,7 @@ export const fr: typeof en = {
     title: 'Clé maîtresse',
     open: 'Télécharger la clé maîtresse',
     description:
-      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes, y compris la sauvegarde de Databasus lui-même',
+      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes (y compris la sauvegarde de Databasus lui-même)',
     loading: 'Récupération de la clé…',
     copy: 'Copier',
     copied: 'Copiée',
@@ -2622,6 +2860,7 @@ export const fr: typeof en = {
       secretKey: 'Clé secrète',
       endpoint: 'Endpoint',
       folderPrefix: 'Préfixe de dossier',
+      subPath: 'Sous-chemin',
       prefix: 'Préfixe',
       blobPrefix: 'Préfixe des blobs',
       virtualHost: 'Hôte virtuel',
@@ -2644,7 +2883,12 @@ export const fr: typeof en = {
       remotePathTooltip: 'Chemin du répertoire distant où stocker les sauvegardes (facultatif)',
       local: {
         sameMachineWarning:
-          'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
+          'Les sauvegardes restent sur la machine de Databasus et sont perdues si elle tombe en panne. Nous recommandons un stockage cloud, comme S3',
+        subPathTooltip:
+          "Dossier facultatif dans le dossier de données pour les sauvegardes de ce stockage (par ex. 'nfs/team-a'). Non modifiable après la création (sinon les sauvegardes seront perdues).",
+        folderHint: 'Les sauvegardes sont stockées dans <folder/>',
+        mountHint:
+          'Pour les garder sur un autre disque, montez ce disque sur ce dossier. Sinon, elles restent sur le disque de Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Comment utiliser Cloudflare R2 ?',

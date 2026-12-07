@@ -207,7 +207,7 @@ it.each(
 )(
   'ignores a connection test $outcome after the $changedContext changes',
   async ({ changedContext, outcome }) => {
-    activateSession({ token: 'original-session', userId: 'owner-id' });
+    activateSession({ userId: 'owner-id' });
     const previousTest = createPendingApiResponse();
     const currentTest = createPendingApiResponse();
     const fetchObservation = vi.spyOn(globalThis, 'fetch');
@@ -238,8 +238,7 @@ it.each(
     if (changedContext === 'storage')
       screenView.rerender(savedStorageEditor({ ...savedS3Storage, id: 'replacement-storage' }));
 
-    if (changedContext === 'session')
-      act(() => activateSession({ token: 'replacement-session', userId: 'owner-id' }));
+    if (changedContext === 'session') act(() => activateSession({ userId: 'owner-id' }));
 
     if (changedContext === 'unmount') screenView.unmount();
     else {
@@ -624,7 +623,7 @@ it.each(
 )(
   'ignores a pending SFTP save $outcome after the $changedContext changes',
   async ({ changedContext, outcome }) => {
-    activateSession({ token: 'save-session', userId: 'owner-id' });
+    activateSession({ userId: 'owner-id' });
     const pendingSave = createPendingApiResponse();
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const onChanged = vi.fn();
@@ -666,8 +665,7 @@ it.each(
 
     if (changedContext === 'storage') view.rerender(editor({ ...storage, id: 'other-storage' }));
 
-    if (changedContext === 'session')
-      act(() => activateSession({ token: 'new-session', userId: 'owner-id' }));
+    if (changedContext === 'session') act(() => activateSession({ userId: 'owner-id' }));
 
     if (changedContext === 'unmount') view.unmount();
     await act(async () => {
@@ -1446,5 +1444,45 @@ describe('EditStorageComponent Neon Object Storage', () => {
     expect(screen.queryByRole('button', { name: neonPasteTexts.pasteFromClipboard })).toBeNull();
     expect(screen.queryByRole('link', { name: neonPasteTexts.guide })).toBeNull();
     expect(screen.getByRole('link', { name: en.storages.edit.s3.cloudflareR2Guide })).toBeTruthy();
+  });
+});
+
+describe('EditStorageComponent local sub-path', () => {
+  it('shows the resulting folder while the sub-path is typed and sends it when the storage is saved', async () => {
+    const sentStorages = mockCreation();
+    await renderNewStorageForm('Local storage');
+
+    fireEvent.click(screen.getByText('Advanced settings'));
+
+    expect(screen.getByText('/databasus-data/backups')).toBeTruthy();
+    expect(screen.getByText(en.storages.edit.local.mountHint)).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sub-path' }), {
+      target: { value: 'nfs/team-a' },
+    });
+
+    expect(screen.getByText('/databasus-data/backups/nfs/team-a')).toBeTruthy();
+    expect(screen.getByText(en.storages.edit.local.mountHint)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(sentStorages).toHaveLength(1));
+    expect(sentStorages[0].settings).toEqual({ type: 'LOCAL', subPath: 'nfs/team-a' });
+  });
+
+  it('shows the sub-path of a saved local storage in open advanced settings without letting it change', () => {
+    renderSavedStorageForm({
+      id: 'storage-id',
+      workspaceId: 'workspace-id',
+      name: 'Team A',
+      settings: { type: 'LOCAL', subPath: 'team-a' },
+    });
+
+    const subPathField = screen.getByRole('textbox', { name: 'Sub-path' });
+
+    expect(subPathField).toHaveProperty('value', 'team-a');
+    expect(subPathField).toHaveProperty('disabled', true);
+    expect(screen.getByText('/databasus-data/backups/team-a')).toBeTruthy();
   });
 });

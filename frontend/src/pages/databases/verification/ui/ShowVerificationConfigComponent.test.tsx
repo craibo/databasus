@@ -19,6 +19,7 @@ const config: VerificationConfig = {
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: { type: 'WEEKLY', timeOfDay: '12:00', weekday: 0 },
+  afterBackupKinds: [],
   notificationTriggers: [],
 };
 const REFUSAL_MESSAGE = 'You do not have permission to do this.';
@@ -173,7 +174,7 @@ describe('ShowVerificationConfigComponent', () => {
         const loadCall = vi.spyOn(verificationConfigApi, 'getByDatabaseId');
         const heldLoad = createPendingApiResponse();
 
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         mockServer.use(
           http.get(`*${API_BASE_PATH}/verification-configs/:databaseId`, () => heldLoad.response),
         );
@@ -220,5 +221,34 @@ describe('ShowVerificationConfigComponent', () => {
         expect(screen.queryByText('Wed')).toBeNull();
       },
     );
+  });
+
+  it('shows the backup types a physical database verifies after', async () => {
+    mockServer.use(
+      mockApi.get('/verification-configs/{databaseId}', 200, {
+        ...config,
+        scheduleType: 'AFTER_BACKUP',
+        afterBackupKinds: ['FULL', 'INCREMENTAL'],
+      }),
+    );
+
+    renderScreen(<ShowVerificationConfigComponent databaseId={config.databaseId} />);
+
+    expect(await screen.findByText('Backup types')).toBeTruthy();
+    expect(screen.getByText('Full, Incremental')).toBeTruthy();
+  });
+
+  it('shows no backup types for a logical database verifying after each backup', async () => {
+    mockServer.use(
+      mockApi.get('/verification-configs/{databaseId}', 200, {
+        ...config,
+        scheduleType: 'AFTER_BACKUP',
+      }),
+    );
+
+    renderScreen(<ShowVerificationConfigComponent databaseId={config.databaseId} />);
+
+    expect(await screen.findByText('After backup')).toBeTruthy();
+    expect(screen.queryByText('Backup types')).toBeNull();
   });
 });

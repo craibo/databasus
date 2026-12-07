@@ -19,7 +19,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up and sign in as the new user
-         * @description Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. An invited user finishes sign-up through it.
+         * @description Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
          */
         post: operations["signUp"];
         delete?: never;
@@ -68,7 +68,7 @@ export interface paths {
         get?: never;
         /**
          * Replace the password of the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session issued before the change stops working, the caller's own included, so the client signs in again with the new password.
+         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
          */
         put: operations["changeUserPassword"];
         post?: never;
@@ -271,13 +271,41 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the active sessions of the signed-in user
+         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+         */
+        get: operations["listSessions"];
         put?: never;
         /**
          * Sign in with an email address and a password
-         * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect`, `registration_incomplete` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+         * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
          */
         post: operations["signIn"];
+        /**
+         * Sign out on all devices
+         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+         */
+        delete: operations["signOutEverywhere"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sign-outs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of the current session
+         * @description Ends the session that sends the request. The user's other sessions keep working.
+         */
+        post: operations["signOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,7 +618,7 @@ export interface paths {
         put?: never;
         /**
          * Add a user to a workspace by email address
-         * @description An address without a user invites one, which a user who is not an instance admin may do only while the instance settings allow member invitations; otherwise the answer is 403 `permission_denied`. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`. A user who is already a member gets 409 `already_member`.
+         * @description Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
          */
         post: operations["addWorkspaceMember"];
         delete?: never;
@@ -621,6 +649,73 @@ export interface paths {
          * @description Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
          */
         delete: operations["removeWorkspaceMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the live invitations of a workspace
+         * @description Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+         */
+        get: operations["listWorkspaceInvitations"];
+        put?: never;
+        /**
+         * Create a one-time invitation link into a workspace
+         * @description The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+         */
+        post: operations["createWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitations/{workspaceInvitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the workspace invitation */
+                workspaceInvitationId: components["parameters"]["WorkspaceInvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an invitation, so its link stops working
+         * @description Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+         */
+        delete: operations["revokeWorkspaceInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitation-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check an invitation link before signing up through it
+         * @description Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+         */
+        post: operations["checkWorkspaceInvitation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1032,7 +1127,7 @@ export interface paths {
         get: operations["getDatabase"];
         /**
          * Replace the name, the settings and the notifiers of a database
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
          */
         put: operations["updateDatabase"];
         post?: never;
@@ -1112,6 +1207,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/file-scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a file scan of Files settings that are not saved
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+         */
+        post: operations["startFileScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/file-scans/{fileScanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the progress or the result of a file scan
+         * @description Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+         */
+        get: operations["getFileScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/file-scans/{fileScanId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a running file scan
+         * @description Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+         */
+        post: operations["cancelFileScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/limited-user-checks": {
         parameters: {
             query?: never;
@@ -1123,7 +1284,7 @@ export interface paths {
         put?: never;
         /**
          * Check whether the connecting user may do more than a backup needs
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A server that cannot be reached gets 400 `database_connection_failed`.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
          */
         post: operations["checkLimitedUser"];
         delete?: never;
@@ -1143,7 +1304,7 @@ export interface paths {
         put?: never;
         /**
          * Create a limited user on the database's server
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
          */
         post: operations["createLimitedUser"];
         delete?: never;
@@ -1507,7 +1668,7 @@ export interface paths {
         };
         /**
          * Download the file of a logical backup
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A file its storage no longer holds gets 404 `not_found`.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
          */
         get: operations["downloadLogicalBackup"];
         put?: never;
@@ -1553,7 +1714,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a logical backup into a target database
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+         * @description Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
          */
         post: operations["startRestore"];
         delete?: never;
@@ -1946,7 +2107,7 @@ export interface paths {
         };
         /**
          * Download the encrypted file of a Databasus backup copy
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
          */
         get: operations["downloadInstanceBackup"];
         put?: never;
@@ -2006,7 +2167,7 @@ export interface paths {
         };
         /**
          * Download the master key once
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
          */
         get: operations["downloadMasterKey"];
         put?: never;
@@ -2268,6 +2429,8 @@ export interface components {
             isAutomaticVerificationEnabled: boolean;
             scheduleType: components["schemas"]["VerificationScheduleType"];
             schedule: components["schemas"]["Schedule"];
+            /** @description The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database */
+            afterBackupKinds: components["schemas"]["PhysicalBackupKind"][];
             notificationTriggers: components["schemas"]["VerificationNotificationTrigger"][];
         };
         /** @description Verification Config */
@@ -2277,12 +2440,42 @@ export interface components {
             isAutomaticVerificationEnabled: boolean;
             scheduleType: components["schemas"]["VerificationScheduleType"];
             schedule: components["schemas"]["Schedule"];
+            /** @description The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database */
+            afterBackupKinds: components["schemas"]["PhysicalBackupKind"][];
             notificationTriggers: components["schemas"]["VerificationNotificationTrigger"][];
         };
-        /** @description Start Verification Input */
+        /** @description What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end */
         StartVerificationInput: {
             /** Format: uuid */
-            backupId: string;
+            backupId?: string;
+            /** Format: uuid */
+            walSegmentId?: string;
+        };
+        /**
+         * @description The kind of a physical backup whose completion can start a verification
+         * @enum {string}
+         */
+        PhysicalBackupKind: "FULL" | "INCREMENTAL";
+        /**
+         * @description How the verified database is backed up, which decides what a verification restores: `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL backups into a cluster
+         * @enum {string}
+         */
+        VerificationMethod: "LOGICAL" | "PHYSICAL";
+        /**
+         * @description `VERIFIED` when the restored cluster read every page with data checksums on; `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read without them
+         * @enum {string}
+         */
+        VerificationChecksumsStatus: "VERIFIED" | "DISABLED_ON_SOURCE";
+        /** @description What a physical verification restored and what the restored cluster showed */
+        PhysicalVerificationDetails: {
+            /**
+             * Format: date-time
+             * @description The moment the cluster is restored to. A verification of a WAL range knows it from its start, the others once the agent starts restoring
+             */
+            restoredToAt?: string;
+            /** @description The number of databases the restored cluster holds, templates excluded */
+            databaseCount?: number;
+            checksumsStatus?: components["schemas"]["VerificationChecksumsStatus"];
         };
         /** @description Verification */
         Verification: {
@@ -2290,8 +2483,13 @@ export interface components {
             id: string;
             /** Format: uuid */
             databaseId: string;
-            /** Format: uuid */
-            backupId: string;
+            method: components["schemas"]["VerificationMethod"];
+            /**
+             * Format: uuid
+             * @description The restored backup: the logical backup of a logical verification or the chosen backup of a manual physical one. Null for a physical verification that restores the latest moment or a WAL range
+             */
+            backupId: string | null;
+            physical?: components["schemas"]["PhysicalVerificationDetails"];
             /** Format: uuid */
             agentId?: string;
             trigger: components["schemas"]["VerificationTrigger"];
@@ -2355,6 +2553,8 @@ export interface components {
             name: string;
             /** @description The answer to the human-verification challenge, required when the instance has one */
             cloudflareTurnstileToken?: string;
+            /** @description The token of a workspace invitation link, which the user accepts by signing up */
+            invitationToken?: string;
         };
         /** @description The credentials of a password sign-in */
         SignInRequest: {
@@ -2365,17 +2565,46 @@ export interface components {
             /** @description The answer to the human-verification challenge, required when the instance has one */
             cloudflareTurnstileToken?: string;
         };
-        /** @description A session of a signed-in user. The operation that creates it returns the token once; no other operation returns it */
-        Session: {
+        /** @description The user a completed sign-in signed in; the session itself travels in the cookie */
+        SignedInUser: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>` */
-            token: string;
+        };
+        /** @description An active session of the signed-in user */
+        Session: {
+            /**
+             * Format: uuid
+             * @description The ID of the session
+             */
+            id: string;
+            device: components["schemas"]["SessionDevice"];
+            /**
+             * Format: date-time
+             * @description When the user signed in
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description The last recorded use, written at most every five minutes
+             */
+            lastUsedAt: string;
+            /** @description Whether this session sent the request */
+            isCurrent: boolean;
+        };
+        /**
+         * @description The kind of device the session was signed in from, classified once from the browser's User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+         * @enum {string}
+         */
+        SessionDevice: "IPHONE" | "IPAD" | "ANDROID" | "WINDOWS" | "MACOS" | "LINUX" | "OTHER";
+        /** @description One page of the user's active sessions, the most recently used first */
+        SessionPage: {
+            /** @description The sessions on the page */
+            items: components["schemas"]["Session"][];
+            /** @description The `after` of the next page, absent on the last page */
+            nextCursor?: string;
         };
         /** @description The answer of an identity provider's authorization page */
         OAuthSignInRequest: {
@@ -2398,10 +2627,6 @@ export interface components {
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
         };
         /** @description The password was correct, and a code went to the user's address */
         SignInCodeRequired: {
@@ -2453,17 +2678,13 @@ export interface components {
              */
             expiresAt: string;
         };
-        /** @description The connected app's recovery codes and the session of the signed-in user */
+        /** @description The connected app's recovery codes and the signed-in user */
         AuthenticatorAppSetupSession: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
             /** @description Ten single-use codes that replace an app code, returned only in this response */
             recoveryCodes: string[];
         };
@@ -2493,6 +2714,8 @@ export interface components {
         SignInOptions: {
             /** @description Whether the instance has a user; without one the page offers the first registration */
             hasAnyUser: boolean;
+            /** @description Whether anyone may sign up without an invitation link */
+            isRegistrationOpen: boolean;
         };
         /** @description A user of the instance */
         User: {
@@ -2599,10 +2822,10 @@ export interface components {
          */
         UserRole: "ADMIN" | "MEMBER";
         /**
-         * @description `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+         * @description `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
          * @enum {string}
          */
-        UserStatus: "INVITED" | "ACTIVE" | "INACTIVE";
+        UserStatus: "ACTIVE" | "INACTIVE";
         /** @description The settings of the instance */
         InstanceSettings: {
             /** @description Anyone may sign up without an invitation */
@@ -2614,6 +2837,8 @@ export interface components {
             twoFactorRequirement: components["schemas"]["TwoFactorRequirement"];
             /** @description Whether the operator configured a mail server; it cannot be changed here */
             isEmailConfigured: boolean;
+            /** @description Whether the operator set DATABASUS_URL, the address that emailed invitation links point to; it cannot be changed here */
+            isPublicUrlConfigured: boolean;
         };
         /** @description The editable instance settings */
         InstanceSettingsUpdate: {
@@ -2708,13 +2933,82 @@ export interface components {
             /** @description The name of the user */
             name: string;
             role: components["schemas"]["WorkspaceRole"];
-            /** @description Whether the user was invited and has not finished sign-up */
-            isInvited: boolean;
             /**
              * Format: date-time
              * @description When the user joined the workspace
              */
             createdAt: string;
+        };
+        /** @description A live invitation into a workspace, without its link */
+        WorkspaceInvitation: {
+            /**
+             * Format: uuid
+             * @description The invitation ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The workspace the invitation leads into
+             */
+            workspaceId: string;
+            role: components["schemas"]["AssignableWorkspaceRole"];
+            /** @description The name the inviter gave; the invited person enters their own at sign-up */
+            temporaryName: string;
+            /**
+             * Format: date-time
+             * @description When the invitation was created
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the link stops working, three days after creation
+             */
+            expiresAt: string;
+        };
+        /** @description The new invitation with the token of its link, returned only here */
+        CreatedWorkspaceInvitation: components["schemas"]["WorkspaceInvitation"] & {
+            /** @description The token of the link `<origin>/invite#<token>` */
+            token: string;
+            /**
+             * @description Present when the request named an email address; `FAILED` when the mail server did not take the message, while the invitation stays live
+             * @enum {string}
+             */
+            emailDelivery?: "SENT" | "FAILED";
+        };
+        /** @description An invitation to create */
+        WorkspaceInvitationCreation: {
+            /**
+             * Format: uuid
+             * @description The workspace to invite into
+             */
+            workspaceId: string;
+            role: components["schemas"]["AssignableWorkspaceRole"];
+            /** @description A name to tell the invitation apart until the person signs up */
+            temporaryName: string;
+            /**
+             * Format: email
+             * @description An address to email the link to; the person may sign up with any address
+             */
+            email?: string;
+        };
+        /** @description One page of live invitations, the oldest first */
+        WorkspaceInvitationPage: {
+            /** @description The invitations on the page */
+            items: components["schemas"]["WorkspaceInvitation"][];
+            /** @description The `after` of the next page, absent on the last page */
+            nextCursor?: string;
+        };
+        /** @description The token of an invitation link */
+        WorkspaceInvitationCheckRequest: {
+            /** @description The token from the fragment of the link */
+            token: string;
+        };
+        /** @description What the invitation page shows before sign-up */
+        WorkspaceInvitationCheck: {
+            /** @description The name of the workspace the invitation leads into */
+            workspaceName: string;
+            /** @description The name the inviter gave, offered as the name of the new account */
+            temporaryName: string;
         };
         /** @description One page of members, the oldest first */
         WorkspaceMemberPage: {
@@ -2732,18 +3026,10 @@ export interface components {
             workspaceId: string;
             /**
              * Format: email
-             * @description The address of the user; an address without a user invites one
+             * @description The address of an existing user
              */
             email: string;
             role: components["schemas"]["AssignableWorkspaceRole"];
-        };
-        /** @description The new member and whether the user was added or invited */
-        AddedWorkspaceMember: components["schemas"]["WorkspaceMember"] & {
-            /**
-             * @description `ADDED` for a user who already had an account, `INVITED` for an address that got an invited user
-             * @enum {string}
-             */
-            outcome: "ADDED" | "INVITED";
         };
         /** @description A new workspace role */
         WorkspaceMemberRoleChange: {
@@ -3106,13 +3392,15 @@ export interface components {
         };
         /** @description The settings of the storage's provider; `type` tells the providers apart */
         StorageSettings: components["schemas"]["LocalStorageSettings"] | components["schemas"]["S3StorageSettings"] | components["schemas"]["GoogleDriveStorageSettings"] | components["schemas"]["NasStorageSettings"] | components["schemas"]["AzureBlobStorageSettings"] | components["schemas"]["FtpStorageSettings"] | components["schemas"]["SftpStorageSettings"];
-        /** @description The data folder of the Databasus instance */
+        /** @description The data folder of the Databasus instance, or a folder inside it */
         LocalStorageSettings: {
             /**
              * @description Always `LOCAL` (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             type: "LOCAL";
+            /** @description The folder of the stored files relative to the data folder, absent to store them in the data folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`. Fixed when the storage is created */
+            subPath?: string;
         };
         /** @description A bucket of Amazon S3 or of a service compatible with it */
         S3StorageSettings: {
@@ -3338,10 +3626,10 @@ export interface components {
             error?: string;
         };
         /**
-         * @description The class of a failed connection where the type tells it, absent for any other failure
+         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
          * @enum {string}
          */
-        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED";
+        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE" | "SFTP_UNAVAILABLE";
         /** @description Whether the connecting user may do more than a backup needs */
         LimitedUserCheck: {
             /** @description Whether a limited user is advisable */
@@ -3359,7 +3647,7 @@ export interface components {
             isForcedWalRotationAvailable: boolean;
         };
         /** @description The settings of the database's type; `type` tells the types apart */
-        DatabaseSettings: components["schemas"]["PostgresqlLogicalSettings"] | components["schemas"]["PostgresqlPhysicalSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["MariadbSettings"] | components["schemas"]["MongodbSettings"];
+        DatabaseSettings: components["schemas"]["PostgresqlLogicalSettings"] | components["schemas"]["PostgresqlPhysicalSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["MariadbSettings"] | components["schemas"]["MongodbSettings"] | components["schemas"]["SqliteSettings"] | components["schemas"]["FilesSettings"];
         /** @description The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it */
         SshTunnelSettings: {
             /** @description Whether the connection goes through the bastion */
@@ -3378,8 +3666,121 @@ export interface components {
             /** @description The passphrase of the private key, absent for a key without one */
             privateKeyPassphrase?: string;
         };
+        /** @description The SSH login to the server that holds a SQLite database or the files of a Files database. For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind. For Files, it only reads over SFTP and runs nothing */
+        SshConnectionSettings: {
+            /** @description The host of the server */
+            host: string;
+            /** @description The SSH port of the server */
+            port: number;
+            /** @description The user name on the server */
+            username: string;
+            authType: components["schemas"]["SshAuthType"];
+            /** @description The password, with `PASSWORD` authentication */
+            password?: string;
+            /** @description The private key, with `PRIVATE_KEY` authentication */
+            privateKey?: string;
+            /** @description The passphrase of the private key, absent for a key without one */
+            privateKeyPassphrase?: string;
+        };
+        /** @description One SQLite database, backed up over SSH as a consistent copy of its file. Databasus does not restore it; the backup downloads as the `.db` file */
+        SqliteSettings: {
+            /**
+             * @description Always `SQLITE` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "SQLITE";
+            sshConnection: components["schemas"]["SshConnectionSettings"];
+            /** @description The absolute path of the database file on the server, without control characters. Any other character is part of the file name */
+            filePath: string;
+        };
+        /** @description Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive. Databasus only reads there and does not restore the archive; the backup downloads as it is */
+        FilesSettings: {
+            /**
+             * @description Always `FILES` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "FILES";
+            sshConnection: components["schemas"]["SshConnectionSettings"];
+            /** @description Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice */
+            paths: string[];
+            /** @description Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice */
+            exclusionPatterns: string[];
+        };
         /**
-         * @description How Databasus signs in to the bastion
+         * @description Whether a file scan is still running or how it ended
+         * @enum {string}
+         */
+        FileScanStatus: "RUNNING" | "COMPLETED" | "FAILED" | "CANCELED";
+        /** @description Files, directories and bytes */
+        FileScanSums: {
+            /**
+             * Format: int64
+             * @description The number of regular files
+             */
+            fileCount: number;
+            /**
+             * Format: int64
+             * @description The number of directories
+             */
+            directoryCount: number;
+            /**
+             * Format: int64
+             * @description The sum of the sizes of the files
+             */
+            sizeBytes: number;
+        };
+        /** @description What one exclusion pattern left out */
+        FileScanPatternSums: {
+            /** @description The exclusion pattern */
+            pattern: string;
+            excluded: components["schemas"]["FileScanSums"];
+        };
+        /** @description A preview of what a backup of Files settings would hold, counted without reading file content. Its counters only grow while it runs. It belongs to the user who started it and is kept in memory until 10 minutes after it ends or until Databasus restarts */
+        FileScan: {
+            /**
+             * Format: uuid
+             * @description The ID of the scan
+             */
+            id: string;
+            status: components["schemas"]["FileScanStatus"];
+            included: components["schemas"]["FileScanSums"];
+            total: components["schemas"]["FileScanSums"];
+            /** @description One entry per exclusion pattern in the order of the settings, zero included. An entry that several patterns match counts for the first, and everything below an excluded directory counts for the pattern that excluded the directory */
+            excludedByPattern: components["schemas"]["FileScanPatternSums"][];
+            /**
+             * Format: int64
+             * @description Entries a backup would include that the SSH user cannot read or list; a backup fails on them
+             */
+            unreadableCount: number;
+            /** @description At most the first 20 unreadable paths */
+            unreadablePaths: string[];
+            /**
+             * Format: int64
+             * @description Sockets a backup skips
+             */
+            skippedSocketCount: number;
+            /**
+             * Format: int64
+             * @description FIFOs a backup skips
+             */
+            skippedFifoCount: number;
+            /**
+             * Format: int64
+             * @description Device files a backup skips
+             */
+            skippedDeviceCount: number;
+            /** @description The directory being read, absent once the scan ended */
+            currentDirectory?: string;
+            /**
+             * Format: int64
+             * @description The time the scan ran, up to now or to its end
+             */
+            elapsedSeconds: number;
+            /** @description Why the scan failed, present only in `FAILED` */
+            failureReason?: string;
+        };
+        /**
+         * @description How Databasus signs in over SSH
          * @enum {string}
          */
         SshAuthType: "PASSWORD" | "PRIVATE_KEY";
@@ -3389,7 +3790,7 @@ export interface components {
          */
         PostgresqlSslMode: "disable" | "require" | "verify-ca" | "verify-full";
         /**
-         * @description The major version the server reported at the last save
+         * @description A PostgreSQL major version
          * @enum {string}
          */
         PostgresqlVersion: "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19";
@@ -3400,6 +3801,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_LOGICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -3437,6 +3839,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_PHYSICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -3494,6 +3897,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description The backup privileges the user held at the last save */
@@ -3525,6 +3930,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description Whether the dump leaves out the scheduled events */
@@ -4047,7 +4454,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -4171,7 +4578,7 @@ export interface components {
         BackupEncryption: "NONE" | "ENCRYPTED";
         /** @description The settings of the database's backup method; `type` tells the methods apart */
         BackupSettings: components["schemas"]["LogicalBackupSettings"] | components["schemas"]["PhysicalBackupSettings"];
-        /** @description The settings of a logical backup, a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database */
+        /** @description The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a Files database */
         LogicalBackupSettings: {
             /**
              * @description Always `LOGICAL` (enum property replaced by openapi-typescript)
@@ -4349,6 +4756,8 @@ export interface components {
              * @description The expiry time, 15 minutes after issue
              */
             expiresAt: string;
+            /** @description The major of the source cluster the restore set comes from, which the restore runs */
+            postgresqlVersion: components["schemas"]["PostgresqlVersion"];
         };
         /** @description physical backup page */
         PhysicalBackupPage: {
@@ -4395,6 +4804,11 @@ export interface components {
             toWalFilename?: string;
             /** @description wal segments count */
             walSegmentsCount?: number;
+            /**
+             * Format: uuid
+             * @description The last WAL segment of a WAL range, which a manual verification of the range names. Absent on backups
+             */
+            lastWalSegmentId?: string;
             /** @description Whether a WAL gap precedes the range */
             hasGapBefore: boolean;
             /**
@@ -5212,6 +5626,8 @@ export interface components {
         PendingSignInId: string;
         /** @description The ID of the workspace */
         WorkspaceId: string;
+        /** @description The ID of the workspace invitation */
+        WorkspaceInvitationId: string;
         /** @description The ID of the member, which names one user in one workspace */
         MemberId: string;
         /** @description The ID of the notifier */
@@ -5228,6 +5644,8 @@ export interface components {
         InstanceBackupId: string;
         /** @description The ID of the recovery */
         InstanceRecoveryId: string;
+        /** @description The ID of the file scan */
+        FileScanId: string;
         /** @description The ID of the logical backup */
         BackupId: string;
         /** @description The ID of the restore */
@@ -5287,14 +5705,17 @@ export interface operations {
             /** @description The user exists and is signed in */
             201: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -5376,9 +5797,11 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password is changed */
+            /** @description The password is changed, and every session of the user has ended */
             204: {
                 headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5638,6 +6061,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listSessions: {
+        parameters: {
+            query?: {
+                /** @description The largest number of sessions on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     signIn: {
         parameters: {
             query?: never;
@@ -5655,6 +6106,8 @@ export interface operations {
             /** @description The session, or the pending sign-in that waits for the second factor */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session` when the outcome is `COMPLETED`, with the attributes of every sign-in; absent while a second factor is pending */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5666,6 +6119,52 @@ export interface operations {
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session of the user has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5686,10 +6185,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5715,10 +6216,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5874,10 +6377,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5940,6 +6445,8 @@ export interface operations {
             /** @description The app is connected and the user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6193,13 +6700,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new member and whether the user was added or invited */
+            /** @description The new member */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AddedWorkspaceMember"];
+                    "application/json": components["schemas"]["WorkspaceMember"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6268,6 +6775,123 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceInvitations: {
+        parameters: {
+            query: {
+                /** @description The workspace whose invitations to list */
+                workspaceId: string;
+                /** @description The largest number of invitations on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The workspace, the role and the temporary name of the invited person. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCreation"];
+            };
+        };
+        responses: {
+            /** @description The invitation with the token of its link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedWorkspaceInvitation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the workspace invitation */
+                workspaceInvitationId: components["parameters"]["WorkspaceInvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The token of the link. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace and the temporary name of the live invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -7147,6 +7771,90 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The settings to scan. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatabaseSettingsTarget"];
+            };
+        };
+        responses: {
+            /** @description The scan has started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan after the cancellation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

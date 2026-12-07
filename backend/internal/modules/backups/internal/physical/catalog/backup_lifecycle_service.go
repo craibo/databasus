@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -14,31 +15,47 @@ import (
 )
 
 type BackupLifecycleDeps struct {
-	Configs    *config.Service
-	Backups    *BackupRepository
-	Copies     *Copies
-	Databases  databases.Module
-	Storages   storages.Module
-	Transactor *database.Transactor
-	Clock      clock.Source
+	Configs        *config.Service
+	Backups        *BackupRepository
+	SourceClusters *SourceClusters
+	Copies         *Copies
+	Databases      databases.Module
+	Storages       storages.Module
+	Transactor     *database.Transactor
+	Clock          clock.Source
 }
 
 type BackupLifecycle struct {
-	configs    *config.Service
-	backups    *BackupRepository
-	copies     *Copies
-	databases  databases.Module
-	storages   storages.Module
-	transactor *database.Transactor
-	clock      clock.Source
+	configs        *config.Service
+	backups        *BackupRepository
+	sourceClusters *SourceClusters
+	copies         *Copies
+	databases      databases.Module
+	storages       storages.Module
+	transactor     *database.Transactor
+	clock          clock.Source
+
+	completedHandlers []BackupCompletedHandler
 }
 
 func NewBackupLifecycle(deps BackupLifecycleDeps) *BackupLifecycle {
 	return &BackupLifecycle{
-		configs: deps.Configs, backups: deps.Backups, copies: deps.Copies, databases: deps.Databases,
-		storages:   deps.Storages,
-		transactor: deps.Transactor, clock: deps.Clock,
+		configs:           deps.Configs,
+		backups:           deps.Backups,
+		sourceClusters:    deps.SourceClusters,
+		copies:            deps.Copies,
+		databases:         deps.Databases,
+		storages:          deps.Storages,
+		transactor:        deps.Transactor,
+		clock:             deps.Clock,
+		completedHandlers: nil,
 	}
+}
+
+// SubscribeToBackupCompleted adds a handler after the ones subscribed before it. internal/app
+// subscribes while it builds the application.
+func (s *BackupLifecycle) SubscribeToBackupCompleted(handler BackupCompletedHandler) {
+	s.completedHandlers = append(s.completedHandlers, handler)
 }
 
 // Start inserts the running backup with the copy its attempt writes, in the storage that is primary
@@ -57,8 +74,13 @@ func (s *BackupLifecycle) Start(ctx context.Context, backup *Backup, attemptCopy
 			return err
 		}
 
+		sourceCluster, err := s.sourceClusters.GetCurrent(ctx, backup.DatabaseID)
+		if err != nil {
+			return err
+		}
+
+		backup.SourceClusterID = sourceCluster.ID
 		backup.Status = BackupStatusInProgress
-		var err error
 		isInserted, err = s.backups.InsertRunning(ctx, backup)
 		if err != nil || !isInserted {
 			return err
@@ -235,7 +257,22 @@ func (s *BackupLifecycle) publish(ctx context.Context, spec backupTransition) er
 		return err
 	}
 
-	return s.storages.ConfirmFileWrites(ctx, spec.Receipts)
+	if err := s.storages.ConfirmFileWrites(ctx, spec.Receipts); err != nil {
+		return err
+	}
+
+	return s.publishCompleted(ctx, spec.Backup)
+}
+
+func (s *BackupLifecycle) publishCompleted(ctx context.Context, backup *Backup) error {
+	event := BackupCompleted{BackupID: backup.ID, DatabaseID: backup.DatabaseID, Kind: backup.Kind}
+	for _, handler := range s.completedHandlers {
+		if err := handler(ctx, event); err != nil {
+			return fmt.Errorf("%w: backup %s: %w", ErrCompletedHandlerFailed, backup.ID, err)
+		}
+	}
+
+	return nil
 }
 
 // requireParent runs under the fence's locks, which a storage list change also takes, so the

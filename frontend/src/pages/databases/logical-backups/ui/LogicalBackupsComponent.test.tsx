@@ -16,6 +16,8 @@ import type {
 import { LogicalBackupsComponent } from '@/pages/databases/logical-backups/ui/LogicalBackupsComponent';
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
 import { API_BASE_PATH } from '@/shared/api';
+import { en } from '@/shared/i18n/locales/en';
+import { ru } from '@/shared/i18n/locales/ru';
 import { advanceClockUntil } from '@/shared/lib/test/advanceClockUntil';
 import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { waitForCondition } from '@/shared/lib/test/conditionWait';
@@ -613,6 +615,7 @@ describe('LogicalBackupsComponent failures', () => {
       body: {
         id: 'verification-id',
         databaseId: backedUpDatabase.id,
+        method: 'LOGICAL' as const,
         backupId: 'completed-backup',
         trigger: 'MANUAL',
         status: 'COMPLETED',
@@ -973,6 +976,7 @@ describe('LogicalBackupsComponent row actions', () => {
   const startedVerification = {
     id: 'verification-id',
     databaseId: backedUpDatabase.id,
+    method: 'LOGICAL' as const,
     backupId: 'completed-backup',
     trigger: 'MANUAL' as const,
     status: 'PENDING' as const,
@@ -1000,6 +1004,75 @@ describe('LogicalBackupsComponent row actions', () => {
       expect(getOfferedRowActions()).toEqual(offeredActions);
     },
   );
+
+  it('offers the download with the steps to put the file back and no restore with a SQLite backup', async () => {
+    declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+    renderScreen(
+      <LogicalBackupsComponent
+        database={{
+          ...backedUpDatabase,
+          settings: createDefaultDatabaseSettings(DatabaseType.SQLITE),
+        }}
+        isCanManageDBs
+      />,
+    );
+
+    await screen.findAllByText('Successful');
+
+    expect(screen.queryAllByRole('button', { name: ROW_ACTION_NAMES.restore })).toHaveLength(0);
+    expect(
+      screen.getAllByRole('button', {
+        name: en.backups.logical.list.actions.download.sqlite,
+      }),
+    ).toHaveLength(2);
+  });
+
+  it.each([
+    { locale: 'en', downloadName: en.backups.logical.list.actions.download.files },
+    { locale: 'ru', downloadName: ru.backups.logical.list.actions.download.files },
+  ] as const)(
+    'offers the download of the archive and no restore with a Files backup in $locale',
+    async ({ locale, downloadName }) => {
+      declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+      renderScreen(
+        <LogicalBackupsComponent
+          database={{
+            ...backedUpDatabase,
+            settings: createDefaultDatabaseSettings(DatabaseType.FILES),
+          }}
+          isCanManageDBs
+        />,
+        { locale },
+      );
+
+      const [downloadButton] = await screen.findAllByRole('button', { name: downloadName });
+
+      const shownTooltip = downloadButton.getAttribute('aria-label') ?? '';
+      for (const requiredFact of ['.tar.gz', 'Windows 11', 'macOS', 'tar -xzf', 'root']) {
+        expect(shownTooltip).toContain(requiredFact);
+      }
+      expect(screen.queryAllByRole('button', { name: ROW_ACTION_NAMES.restore })).toHaveLength(0);
+      expect(
+        screen.queryAllByRole('button', { name: ru.backups.logical.list.actions.restore }),
+      ).toHaveLength(0);
+    },
+  );
+
+  it('calls the size of a Files backup its raw size rather than the database size', async () => {
+    declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+    renderScreen(
+      <LogicalBackupsComponent
+        database={{
+          ...backedUpDatabase,
+          settings: createDefaultDatabaseSettings(DatabaseType.FILES),
+        }}
+        isCanManageDBs
+      />,
+    );
+
+    expect((await screen.findAllByText('40 MB raw')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\(DB size\)$/)).toBeNull();
+  });
 
   // The server lets a viewer start a backup (logical_backup_access_test.go), unlike a physical one.
   it('offers the backup start, restore and download and no cancel, delete or verify with a viewer role', async () => {

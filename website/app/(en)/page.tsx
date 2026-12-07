@@ -120,7 +120,8 @@ export default function Index() {
               "Open source and free",
               "Support for PostgreSQL 12-19",
               "Backup compression and AES-256-GCM encryption",
-              "Support for PostgreSQL, MySQL, MariaDB and MongoDB",
+              "Support for PostgreSQL, MySQL, MariaDB, MongoDB and SQLite",
+              "File and directory backups next to the database",
               "Retention policies: time period, count, GFS and size limits",
               "Point-in-Time Recovery (PITR) with WAL archiving",
               "Restore verification: automated restore testing in real database Docker containers",
@@ -234,7 +235,15 @@ export default function Index() {
                 name: "Which databases are supported by Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus supports PostgreSQL, MySQL, MariaDB and MongoDB. However, Databasus was originally created specifically for PostgreSQL and maintains its primary focus on it — providing 100% excellent support and maximum efficiency for PostgreSQL backups. While MySQL, MariaDB and MongoDB are supported, PostgreSQL remains the core priority with the most optimized features and ongoing development. For example, Databasus provide native support of physical and WAL backups for PostgreSQL disaster recovery. So Databasus is actually PostgreSQL backup tools, other DBs are just extensions.",
+                  text: "Databasus supports PostgreSQL, MySQL, MariaDB, MongoDB and SQLite. However, Databasus was originally created specifically for PostgreSQL and maintains its primary focus on it — providing 100% excellent support and maximum efficiency for PostgreSQL backups. While MySQL, MariaDB, MongoDB and SQLite are supported, PostgreSQL remains the core priority with the most optimized features and ongoing development. For example, Databasus provide native support of physical and WAL backups for PostgreSQL disaster recovery. So Databasus is actually PostgreSQL backup tools, other DBs are just extensions.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Can Databasus back up files?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Yes. Next to a database there are often code, configs and files that users upload, such as WordPress media or Docker volumes. Databasus backs them up too, so the whole project is saved in one place. You list the files and folders to save and leave out what you don't need, such as node_modules, caches or logs. Databasus connects over SSH and reads the files through SFTP, so nothing has to be installed on the server. Before you save the settings, it shows how much data and how many files a backup will hold, and which files the SSH user cannot read. A backup is a .tar.gz archive with the same schedules, storages, encryption and notifications as database backups. To restore, download the archive and unpack it with the built-in tools of Windows and macOS, or with tar on Linux.",
                 },
               },
               {
@@ -849,16 +858,17 @@ export default function Index() {
             </h2>
 
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus supports PostgreSQL, MySQL, MariaDB and MongoDB. You can
-              backup and restore all of them with the same tool. Primary focus
-              is on PostgreSQL, but MySQL, MariaDB and MongoDB are supported too
+              Databasus supports PostgreSQL, MySQL, MariaDB, MongoDB and SQLite.
+              You can back up all of them with the same tool. Primary focus is
+              on PostgreSQL, but MySQL, MariaDB, MongoDB and SQLite are
+              supported too
             </p>
           </div>
 
           {/* Databases list */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
             {/* PostgreSQL */}
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -892,7 +902,7 @@ export default function Index() {
             </div>
 
             {/* MySQL */}
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -924,7 +934,7 @@ export default function Index() {
             </div>
 
             {/* MariaDB */}
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -956,7 +966,7 @@ export default function Index() {
             </div>
 
             {/* MongoDB */}
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -981,6 +991,68 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/mongodb-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Read more →
+                </a>
+              </div>
+            </div>
+
+            {/* SQLite */}
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite is the most widely deployed database in the world. Back
+                up the databases of your apps right on their server, with
+                nothing to install there
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Read more →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="Files"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                Files
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus is about databases, but there is often something next to them worth a backup: code, configs or uploads. Databasus backs up those files too
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Read more →
@@ -1493,15 +1565,15 @@ export default function Index() {
               question="Which databases does Databasus support?"
               answer={
                 <>
-                  Databasus supports PostgreSQL, MySQL, MariaDB and MongoDB.
-                  However, Databasus was originally created specifically for
+                  Databasus supports PostgreSQL, MySQL, MariaDB, MongoDB and
+                  SQLite. However, Databasus was originally created specifically for
                   PostgreSQL and maintains its primary focus on it — providing
                   100% excellent support and maximum efficiency for PostgreSQL
                   backups.
                   <br />
                   <br />
-                  While MySQL, MariaDB and MongoDB are supported, PostgreSQL
-                  remains the core priority with the most optimized features and
+                  While MySQL, MariaDB, MongoDB and SQLite are supported,
+                  PostgreSQL remains the core priority with the most optimized features and
                   ongoing development.
                   <br />
                   <br />
@@ -1513,7 +1585,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="Can Databasus back up files?"
+              answer={
+                <>
+                  Yes. Next to a database there are often code, configs and files that users upload, such as WordPress media or Docker volumes. Databasus backs them up too, so the whole project is saved in one place.
+                  <br />
+                  <br />
+                  You list the files and folders to save and leave out what you don&apos;t need, such as node_modules, caches or logs. Databasus connects over SSH and reads the files through SFTP, so nothing has to be installed on the server. Before you save the settings, it shows how much data and how many files a backup will hold, and which files the SSH user cannot read.
+                  <br />
+                  <br />
+                  A backup is a .tar.gz archive with the same schedules, storages, encryption and notifications as database backups. To restore, download the archive and unpack it with the built-in tools of Windows and macOS, or with tar on Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="What backup types does Databasus support?"
               answer={
                 <>
@@ -1572,7 +1660,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="How is AI used in Databasus development?"
               answer={
                 <>
@@ -1596,7 +1684,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="How can I join the Databasus community?"
               answer={
                 <>
@@ -1626,7 +1714,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="I forgot my admin email or password"
               answer={
                 <>
@@ -1665,16 +1753,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

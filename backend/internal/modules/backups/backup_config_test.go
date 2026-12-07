@@ -66,6 +66,40 @@ func TestReadBackupConfig(t *testing.T) {
 		},
 	)
 
+	for _, logicalDatabase := range []struct {
+		name   string
+		insert func(t *testing.T, tm team) uuid.UUID
+	}{
+		{name: "SQLite", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
+
+			return tm.insertSqliteDatabase(t)
+		}},
+		{name: "Files", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
+
+			return tm.insertFilesDatabase(t)
+		}},
+	} {
+		t.Run("reads the logical default of a "+logicalDatabase.name+" database and stores nothing",
+			func(t *testing.T) {
+				t.Parallel()
+
+				tm := newTeam(t)
+				databaseID := logicalDatabase.insert(t, tm)
+
+				response := getBackupConfig(t, tm.owner, databaseID)
+
+				require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+				assert.False(t, response.JSON200.IsBackupsEnabled)
+				assert.Equal(t, "LOGICAL", getSettingsType(t, *response.JSON200))
+				assert.Equal(t, apiclient.LogicalBackupSettingsTypeLOGICAL,
+					getLogicalSettings(t, *response.JSON200).Type)
+				assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?",
+					databaseID))
+			})
+	}
+
 	t.Run("reads the saved values after the first save and lists the config", func(t *testing.T) {
 		t.Parallel()
 
@@ -88,58 +122,93 @@ func TestReadBackupConfig(t *testing.T) {
 func TestSaveBackupConfig(t *testing.T) {
 	t.Parallel()
 
-	t.Run("refuses a physical config for a logical database and keeps the config", func(t *testing.T) {
-		t.Parallel()
+	for _, logicalDatabase := range []struct {
+		name   string
+		create func(t *testing.T, tm team) uuid.UUID
+	}{
+		{name: "PostgreSQL", create: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-		tm := newTeam(t)
-		databaseID := tm.insertLogicalDatabase(t)
-		storageID := tm.createLocalStorage(t)
-		saveLogicalBackupConfig(t, tm.owner, databaseID, storageID)
-		timeOfDay := "04:00"
+			return tm.insertLogicalDatabase(t)
+		}},
+		{name: "SQLite", create: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-		response := updateBackupConfig(t, tm.owner, databaseID, apiclient.BackupConfigInput{
-			IsBackupsEnabled: true,
-			Storages:         apptest.ToStorageInputs(storageID),
-			Encryption:       apiclient.BackupEncryptionNONE,
-			Settings: fromPhysicalBackupSettings(t, apiclient.PhysicalBackupSettings{
-				Type: apiclient.PhysicalBackupSettingsTypePHYSICAL,
-				FullBackupSchedule: apiclient.Schedule{
-					Type:           apiclient.ScheduleTypeDAILY,
-					TimeOfDay:      &timeOfDay,
-					Weekday:        nil,
-					DayOfMonth:     nil,
-					CronExpression: nil,
-				},
-				IncrementalBackupSchedule: nil,
-				Retention: apiclient.PhysicalRetention{
-					Policy:      apiclient.PhysicalRetentionPolicyFULLBACKUPS,
-					ChainsCount: 0,
-					FullBackups: &apiclient.FullBackupsRetention{
-						Policy:    apiclient.FullBackupsRetentionPolicyLASTN,
-						Count:     7,
-						GfsHours:  0,
-						GfsDays:   0,
-						GfsWeeks:  0,
-						GfsMonths: 0,
-						GfsYears:  0,
-					},
-				},
-				NotificationTriggers: []apiclient.NotificationTrigger{},
-				WalLagThresholdBytes: 0,
-			}),
-		})
+			return tm.insertSqliteDatabase(t)
+		}},
+		{name: "Files", create: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-		requireProblem(
-			t,
-			response.StatusCode(),
-			response.Body,
-			http.StatusBadRequest,
-			apiclient.ProblemCodeInvalidRequest,
+			return tm.insertFilesDatabase(t)
+		}},
+	} {
+		t.Run("refuses a physical config for a logical "+logicalDatabase.name+" database and keeps the config",
+			func(t *testing.T) {
+				t.Parallel()
+
+				tm := newTeam(t)
+				databaseID := logicalDatabase.create(t, tm)
+				storageID := tm.createLocalStorage(t)
+				saveLogicalBackupConfig(t, tm.owner, databaseID, storageID)
+
+				response := updateBackupConfig(t, tm.owner, databaseID, newDailyFullBackupConfigInput(t, storageID))
+
+				requireProblem(
+					t,
+					response.StatusCode(),
+					response.Body,
+					http.StatusBadRequest,
+					apiclient.ProblemCodeInvalidRequest,
+				)
+				storedConfig := getBackupConfig(t, tm.owner, databaseID).JSON200
+				assert.Equal(t, "LOGICAL", getSettingsType(t, *storedConfig))
+				assert.Equal(t, newLogicalBackupSettings(), getLogicalSettings(t, *storedConfig))
+			},
 		)
-		storedConfig := getBackupConfig(t, tm.owner, databaseID).JSON200
-		assert.Equal(t, "LOGICAL", getSettingsType(t, *storedConfig))
-		assert.Equal(t, newLogicalBackupSettings(), getLogicalSettings(t, *storedConfig))
-	})
+	}
+
+	for _, logicalDatabase := range []struct {
+		name   string
+		insert func(t *testing.T, tm team) uuid.UUID
+	}{
+		{name: "SQLite", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
+
+			return tm.insertSqliteDatabase(t)
+		}},
+		{name: "Files", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
+
+			return tm.insertFilesDatabase(t)
+		}},
+	} {
+		t.Run(
+			"refuses a physical config for a "+logicalDatabase.name+" database without a saved config and stores none",
+			func(t *testing.T) {
+				t.Parallel()
+
+				tm := newTeam(t)
+				databaseID := logicalDatabase.insert(t, tm)
+
+				response := updateBackupConfig(
+					t,
+					tm.owner,
+					databaseID,
+					newDailyFullBackupConfigInput(t, tm.createLocalStorage(t)),
+				)
+
+				requireProblem(t, response.StatusCode(), response.Body, http.StatusBadRequest,
+					apiclient.ProblemCodeInvalidRequest)
+				assert.Zero(
+					t,
+					countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID),
+				)
+				defaultConfig := getBackupConfig(t, tm.owner, databaseID).JSON200
+				assert.False(t, defaultConfig.IsBackupsEnabled)
+				assert.Equal(t, "LOGICAL", getSettingsType(t, *defaultConfig))
+			},
+		)
+	}
 
 	t.Run("refuses a retention count of zero, names the field and keeps the config", func(t *testing.T) {
 		t.Parallel()
@@ -755,4 +824,42 @@ func isSortedByID(databaseIDs []uuid.UUID) bool {
 	}
 
 	return true
+}
+
+func newDailyFullBackupConfigInput(t *testing.T, storageID uuid.UUID) apiclient.BackupConfigInput {
+	t.Helper()
+
+	timeOfDay := "04:00"
+
+	return apiclient.BackupConfigInput{
+		IsBackupsEnabled: true,
+		Storages:         apptest.ToStorageInputs(storageID),
+		Encryption:       apiclient.BackupEncryptionNONE,
+		Settings: fromPhysicalBackupSettings(t, apiclient.PhysicalBackupSettings{
+			Type: apiclient.PhysicalBackupSettingsTypePHYSICAL,
+			FullBackupSchedule: apiclient.Schedule{
+				Type:           apiclient.ScheduleTypeDAILY,
+				TimeOfDay:      &timeOfDay,
+				Weekday:        nil,
+				DayOfMonth:     nil,
+				CronExpression: nil,
+			},
+			IncrementalBackupSchedule: nil,
+			Retention: apiclient.PhysicalRetention{
+				Policy:      apiclient.PhysicalRetentionPolicyFULLBACKUPS,
+				ChainsCount: 0,
+				FullBackups: &apiclient.FullBackupsRetention{
+					Policy:    apiclient.FullBackupsRetentionPolicyLASTN,
+					Count:     7,
+					GfsHours:  0,
+					GfsDays:   0,
+					GfsWeeks:  0,
+					GfsMonths: 0,
+					GfsYears:  0,
+				},
+			},
+			NotificationTriggers: []apiclient.NotificationTrigger{},
+			WalLagThresholdBytes: 0,
+		}),
+	}
 }

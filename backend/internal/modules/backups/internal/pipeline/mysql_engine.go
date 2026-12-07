@@ -13,7 +13,7 @@ import (
 )
 
 type mysqlEngine struct {
-	databases      connectionSettingsReader
+	databases      sourceDatabases
 	clientToolsDir string
 }
 
@@ -23,6 +23,10 @@ func (e *mysqlEngine) GetStoredCompression() storedCompression {
 
 func (e *mysqlEngine) GetFileExtension() string {
 	return ".sql.zst"
+}
+
+func (e *mysqlEngine) IsDecompressedOnDownload() bool {
+	return false
 }
 
 func (e *mysqlEngine) OpenDumpSource(
@@ -37,7 +41,28 @@ func (e *mysqlEngine) OpenDumpSource(
 		return nil, err
 	}
 
-	return openMysqlDumpSource(ctx, connectionSettings, mysql_engine.ClientTools{Root: e.clientToolsDir}, logger)
+	dumpSource, err := openMysqlDumpSource(
+		ctx,
+		connectionSettings,
+		mysql_engine.ClientTools{Root: e.clientToolsDir},
+		logger,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	err = recordVersionChange(ctx, e.databases, databases.DetectedVersionChange{
+		DatabaseID:      databaseID,
+		RecordedVersion: string(connectionSettings.Version),
+		DetectedVersion: dumpSource.GetDatabaseVersion(),
+	}, logger)
+	if err != nil {
+		dumpSource.Close()
+
+		return nil, err
+	}
+
+	return dumpSource, nil
 }
 
 func (e *mysqlEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetSpec) (logicalRestoreSink, error) {
@@ -73,7 +98,9 @@ func (e *mysqlEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetS
 		return nil, &TargetConnectionError{Err: err}
 	}
 
-	isDowngrade, err := mysql_engine.IsBackupVersionHigherThanRestoreVersion(sourceSettings.Version, targetVersion)
+	backupVersion := mysql_engine.Version(spec.backupVersion)
+
+	isDowngrade, err := mysql_engine.IsBackupVersionHigherThanRestoreVersion(backupVersion, targetVersion)
 	if err != nil {
 		tunnel.Close()
 
@@ -84,7 +111,7 @@ func (e *mysqlEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetS
 		tunnel.Close()
 
 		return nil, fmt.Errorf("%w: the backup is of MySQL %s and the target runs MySQL %s",
-			ErrTargetVersionTooOld, sourceSettings.Version, targetVersion)
+			ErrTargetVersionTooOld, backupVersion, targetVersion)
 	}
 
 	return &mysqlRestoreSink{
@@ -114,20 +141,30 @@ func openMysqlDumpSource(
 		return nil, err
 	}
 
+	// The dump follows the version the server reports now rather than the recorded one, so a server
+	// upgraded or downgraded since the database was saved gets the client designated for it. A
+	// version the product does not serve fails the backup with the connection test's reason.
+	detectedVersion, err := tunnel.GetSource().DetectVersion(ctx, logger)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
 	return &mysqlDumpSource{
 		tunnel: tunnel,
 		spec: mysql_engine.DumpSpec{
-			Version:       connectionSettings.Version,
-			ExcludeTables: connectionSettings.ExcludeTables,
-			Privileges:    connectionSettings.Privileges,
-			Logger:        logger,
+			Version:        detectedVersion,
+			TableSelection: connectionSettings.TableSelection,
+			Privileges:     connectionSettings.Privileges,
+			Logger:         logger,
 		},
 		logger: logger,
 	}, nil
 }
 
 func (s *mysqlDumpSource) GetSizeEstimate(ctx context.Context) SizeEstimate {
-	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger, s.spec.Version)
+	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger, s.spec.Version, s.spec.TableSelection)
 	if err != nil {
 		s.logger.WarnContext(ctx, "failed to fetch raw db size before backup", slog.Any("error", err))
 
@@ -141,8 +178,12 @@ func (s *mysqlDumpSource) GetTimescaleDBVersion(context.Context) string {
 	return ""
 }
 
-func (s *mysqlDumpSource) Dump(ctx context.Context, output io.Writer) error {
-	return s.tunnel.GetSource().Dump(ctx, s.spec, output)
+func (s *mysqlDumpSource) GetDatabaseVersion() string {
+	return string(s.spec.Version)
+}
+
+func (s *mysqlDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {
+	return getDumpResultUnmeasured(), s.tunnel.GetSource().Dump(ctx, s.spec, output)
 }
 
 func (s *mysqlDumpSource) Close() {

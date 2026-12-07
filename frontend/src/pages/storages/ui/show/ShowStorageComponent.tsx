@@ -9,6 +9,7 @@ import {
 import { ShowAzureBlobStorageComponent } from '@/pages/storages/ui/show/storages/ShowAzureBlobStorageComponent';
 import { ShowFTPStorageComponent } from '@/pages/storages/ui/show/storages/ShowFTPStorageComponent';
 import { ShowGoogleDriveStorageComponent } from '@/pages/storages/ui/show/storages/ShowGoogleDriveStorageComponent';
+import { ShowLocalStorageComponent } from '@/pages/storages/ui/show/storages/ShowLocalStorageComponent';
 import { ShowNASStorageComponent } from '@/pages/storages/ui/show/storages/ShowNASStorageComponent';
 import { ShowS3StorageComponent } from '@/pages/storages/ui/show/storages/ShowS3StorageComponent';
 import { ShowSFTPStorageComponent } from '@/pages/storages/ui/show/storages/ShowSFTPStorageComponent';
@@ -35,6 +36,8 @@ export function ShowStorageComponent({ storage }: Props) {
       </div>
 
       <div>
+        {settings.type === StorageType.LOCAL && <ShowLocalStorageComponent settings={settings} />}
+
         {settings.type === StorageType.S3 && <ShowS3StorageComponent settings={settings} />}
 
         {settings.type === StorageType.GOOGLE_DRIVE && (

@@ -136,6 +136,49 @@ func (r *settingsRepository) ListByDatabaseIDs(
 	return settingsByDatabaseID, nil
 }
 
+func (r *settingsRepository) UpdateVersion(context.Context, providers.VersionUpdate) (bool, error) {
+	return false, providers.ErrVersionNotDetected
+}
+
+// updateClusterIdentity writes each column of the new identity only while the row still holds the
+// expected identifier, which it writes last, and reports whether it wrote.
+func (r *settingsRepository) updateClusterIdentity(
+	ctx context.Context,
+	change providers.PhysicalClusterIdentityChange,
+) (bool, error) {
+	const holdsExpectedIdentity = " WHERE database_id = ? AND system_identifier IS NOT DISTINCT FROM ?"
+
+	result := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET version = ?"+holdsExpectedIdentity,
+		change.Version, change.DatabaseID, change.ExpectedSystemIdentifier,
+	)
+	if result.Error != nil {
+		return false, fmt.Errorf("update the version of the adopted cluster: %w", result.Error)
+	}
+
+	if result.RowsAffected == 0 {
+		return false, nil
+	}
+
+	err := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ?"+holdsExpectedIdentity,
+		change.WalSegmentSizeBytes, change.DatabaseID, change.ExpectedSystemIdentifier,
+	).Error
+	if err != nil {
+		return false, fmt.Errorf("update the WAL segment size of the adopted cluster: %w", err)
+	}
+
+	err = database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET system_identifier = ?"+holdsExpectedIdentity,
+		change.SystemIdentifier, change.DatabaseID, change.ExpectedSystemIdentifier,
+	).Error
+	if err != nil {
+		return false, fmt.Errorf("update the system identifier of the adopted cluster: %w", err)
+	}
+
+	return true, nil
+}
+
 // listBackupTypes reads only the type column, so no secret is decrypted.
 func (r *settingsRepository) listBackupTypes(
 	ctx context.Context,
@@ -159,4 +202,36 @@ func (r *settingsRepository) listBackupTypes(
 	}
 
 	return backupTypesByDatabaseID, nil
+}
+
+// listVerificationSettings reads only columns that hold no secret, so nothing is decrypted.
+func (r *settingsRepository) listVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, error) {
+	var rows []struct {
+		DatabaseID          uuid.UUID        `gorm:"column:database_id"`
+		Version             pgshared.Version `gorm:"column:version"`
+		Username            string           `gorm:"column:username"`
+		WalSegmentSizeBytes *int64           `gorm:"column:wal_segment_size_bytes"`
+	}
+
+	err := database.Conn(ctx, r.db).
+		Raw(`SELECT database_id, version, username, wal_segment_size_bytes
+			FROM databases_postgresql_physical WHERE database_id IN ?`, databaseIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("list the physical verification settings: %w", err)
+	}
+
+	settingsByDatabaseID := make(map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, len(rows))
+	for _, row := range rows {
+		settingsByDatabaseID[row.DatabaseID] = providers.PostgresqlPhysicalVerificationSettings{
+			Version:             row.Version,
+			Username:            row.Username,
+			WalSegmentSizeBytes: row.WalSegmentSizeBytes,
+		}
+	}
+
+	return settingsByDatabaseID, nil
 }

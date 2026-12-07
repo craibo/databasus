@@ -3,12 +3,12 @@ info:
   title: Databasus API
   version: 1.0.0
   description: >-
-    The API of a Databasus instance. The web interface and users' own scripts call it. Every error
+    The API of a Databasus instance, which its web interface calls. Every error
     answers with a `Problem` body whose `code` tells the cause apart.
 servers:
   - url: /api/v1
 security:
-  - sessionToken: []
+  - sessionCookie: []
 tags:
   - name: system
     description: The running Databasus instance itself
@@ -82,8 +82,11 @@ paths:
       summary: Sign up and sign in as the new user
       description: >-
         Public, because it creates the user and the session the caller does not have yet. The
-        first user of an instance administers it, even when registration is closed. An invited
-        user finishes sign-up through it.
+        first user of an instance administers it, even when registration is closed. Anyone else
+        needs open registration, which answers 403 `registration_closed` otherwise, or an
+        `invitationToken`. A request with a token is decided only by its invitation: a live one
+        makes the user a member of its workspace with its role, whatever the registration setting,
+        and any other gets 404 `invitation_not_found`.
       x-access: public
       security: []
       requestBody:
@@ -96,13 +99,23 @@ paths:
       responses:
         "201":
           description: The user exists and is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
@@ -175,8 +188,8 @@ paths:
       summary: Replace the password of the signed-in user
       description: >-
         Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session
-        issued before the change stops working, the caller's own included, so the client signs in
-        again with the new password.
+        of the user ends, the caller's own included, so the client signs in again with the new
+        password.
       requestBody:
         description: The new password.
         required: true
@@ -186,7 +199,13 @@ paths:
               $ref: "#/components/schemas/PasswordChange"
       responses:
         "204":
-          description: The password is changed
+          description: The password is changed, and every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -473,7 +492,7 @@ paths:
       summary: Sign in with an email address and a password
       description: >-
         Public, because it creates the session the caller does not have yet. Refusals answer 401
-        with `email_not_found`, `password_incorrect`, `registration_incomplete` or `password_not_set`.
+        with `email_not_found`, `password_incorrect` or `password_not_set`.
         Accounts without a password recommend linked, configured providers through
         `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`.
         A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise
@@ -497,6 +516,13 @@ paths:
       responses:
         "200":
           description: The session, or the pending sign-in that waits for the second factor
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session` when the outcome is `COMPLETED`, with the
+                attributes of every sign-in; absent while a second factor is pending
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -510,6 +536,84 @@ paths:
         "429":
           $ref: "#/components/responses/Problem"
         "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listSessions
+      tags: [users]
+      summary: List the active sessions of the signed-in user
+      description: >-
+        Only the caller's own sessions that have not ended, the most recently used first.
+        `isCurrent` marks the session that sent the request.
+      parameters:
+        - name: limit
+          in: query
+          description: The largest number of sessions on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: signOutEverywhere
+      tags: [users]
+      summary: Sign out on all devices
+      description: >-
+        Ends every session of the signed-in user, the one that sends the request included. Other
+        users' sessions keep working.
+      responses:
+        "204":
+          description: Every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /sign-outs:
+    post:
+      operationId: signOut
+      tags: [users]
+      summary: Sign out of the current session
+      description: >-
+        Ends the session that sends the request. The user's other sessions keep working.
+      responses:
+        "204":
+          description: The session has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -538,10 +642,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -575,10 +687,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -746,10 +866,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "410":
@@ -825,6 +953,14 @@ paths:
       responses:
         "200":
           description: The app is connected and the user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1085,10 +1221,10 @@ paths:
       tags: [workspaces]
       summary: Add a user to a workspace by email address
       description: >-
-        An address without a user invites one, which a user who is not an instance admin may do
-        only while the instance settings allow member invitations; otherwise the answer is 403
-        `permission_denied`. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
-        `WORKSPACE_ADMIN`. A user who is already a member gets 409 `already_member`.
+        Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
+        `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An
+        address without a user gets 404 `user_not_found`, and a user who is already a member gets
+        409 `already_member`. A person without an account joins through a workspace invitation.
       requestBody:
         description: The address, the workspace and the role of the new member.
         required: true
@@ -1098,11 +1234,11 @@ paths:
               $ref: "#/components/schemas/WorkspaceMemberAddition"
       responses:
         "201":
-          description: The new member and whether the user was added or invited
+          description: The new member
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AddedWorkspaceMember"
+                $ref: "#/components/schemas/WorkspaceMember"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1172,6 +1308,147 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations:
+    get:
+      operationId: listWorkspaceInvitations
+      tags: [workspaces]
+      summary: List the live invitations of a workspace
+      description: >-
+        Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed.
+        Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user
+        who is not a member gets 404 `not_found`. No invitation carries its link.
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          description: The workspace whose invitations to list
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: The largest number of invitations on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of invitations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWorkspaceInvitation
+      tags: [workspaces]
+      summary: Create a one-time invitation link into a workspace
+      description: >-
+        The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`,
+        inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs
+        the instance settings to allow member invitations; otherwise the answer is 403
+        `permission_denied`. The response carries the token of the link once; the link is
+        `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is
+        recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up.
+        A request with `email` gets 409 `email_not_configured` without a mail server and 409
+        `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+      requestBody:
+        description: The workspace, the role and the temporary name of the invited person.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCreation"
+      responses:
+        "201":
+          description: The invitation with the token of its link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWorkspaceInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations/{workspaceInvitationId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceInvitationId"
+    delete:
+      operationId: revokeWorkspaceInvitation
+      tags: [workspaces]
+      summary: Revoke an invitation, so its link stops working
+      description: >-
+        Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other
+        `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already
+        revoked gets 404 `not_found`.
+      responses:
+        "204":
+          description: The invitation is revoked
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitation-checks:
+    post:
+      operationId: checkWorkspaceInvitation
+      tags: [workspaces]
+      summary: Check an invitation link before signing up through it
+      description: >-
+        Public, because the invited person has no account yet. The token goes in the body, so it
+        stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs
+        to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+      x-access: public
+      security: []
+      requestBody:
+        description: The token of the link.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCheckRequest"
+      responses:
+        "200":
+          description: The workspace and the temporary name of the live invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -2019,7 +2296,10 @@ paths:
         value while the address it is used at stays the stored one. The password and the PostgreSQL
         client key follow the database's resource address: its host, its port, the address of its SSH
         tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address:
-        whether it is enabled, and its host and port while it is. At another address, a secret the
+        whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite
+        database follow its SSH host and port; its user name and file path are not part of that
+        address. The SSH secrets of a Files database follow its SSH host and port too; its user
+        name, paths and exclusion patterns are not part of that address. At another address, a secret the
         settings use must be sent again or the answer is 400 `invalid_request` with a field error, and
         a secret they no longer use is removed. Settings of another type than the database's get 400
         `invalid_request`. The backend
@@ -2168,6 +2448,95 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /file-scans:
+    post:
+      operationId: startFileScan
+      tags: [databases]
+      summary: Start a file scan of Files settings that are not saved
+      description: >-
+        Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as
+        `testDatabaseSettings`, including a secret left out at another resource address, which gets
+        400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too.
+        A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with
+        the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting
+        another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+      requestBody:
+        description: The settings to scan.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseSettingsTarget"
+      responses:
+        "202":
+          description: The scan has started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /file-scans/{fileScanId}:
+    parameters:
+      - $ref: "#/components/parameters/FileScanId"
+    get:
+      operationId: getFileScan
+      tags: [databases]
+      summary: Read the progress or the result of a file scan
+      description: >-
+        Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace
+        is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets
+        404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus
+        restarted, gets 404 `not_found`.
+      responses:
+        "200":
+          description: The scan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /file-scans/{fileScanId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/FileScanId"
+    post:
+      operationId: cancelFileScan
+      tags: [databases]
+      summary: Cancel a running file scan
+      description: >-
+        Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and
+        closes its SSH connection before it answers. A scan that has already ended is returned
+        unchanged.
+      responses:
+        "200":
+          description: The scan after the cancellation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /limited-user-checks:
     post:
       operationId: checkLimitedUser
@@ -2177,8 +2546,10 @@ paths:
         Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason
         `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at
         another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the
-        check is about a replication-only user, for the other types about a read-only user. A
-        server that cannot be reached gets 400 `database_connection_failed`.
+        check is about a replication-only user, for the other types about a read-only user. A SQLite
+        or Files database has no users, so its check connects nowhere and answers that a limited
+        user is not advisable, with no privileges. A server that cannot be reached gets 400
+        `database_connection_failed`.
       requestBody:
         description: The settings to connect with.
         required: true
@@ -2213,7 +2584,8 @@ paths:
         `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at
         another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for
         physical PostgreSQL a replication-only user, with a generated name and password. The password
-        is returned only in this answer; the database itself is not changed.
+        is returned only in this answer; the database itself is not changed. A SQLite or Files
+        database has no users and gets 400 `invalid_request` without a connection.
       requestBody:
         description: The settings to connect with.
         required: true
@@ -2883,8 +3255,9 @@ paths:
         stream of the token's user runs, the request gets 409 `already_running` and the token stays
         usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes
         Content-Length equal to the decrypted file's exact byte count in its existing compression
-        format. Encryption overhead in storage is not included in that length. A file its storage
-        no longer holds gets 404 `not_found`.
+        format. Encryption overhead in storage is not included in that length. A SQLite backup is
+        also decompressed and downloads as the `.db` file, with Content-Length equal to the size of
+        the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
       parameters:
         - name: token
           in: query
@@ -2999,9 +3372,11 @@ paths:
       description: >-
         Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version
         before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore`
-        follows it. A backup that is not completed, a target of another engine or a target whose
-        version cannot take the backup gets 400 `invalid_request`. A target that cannot be reached
-        or refuses the credentials gets 400 `database_connection_failed`. A restore into the same
+        follows it. A backup that is not completed, a backup of a SQLite or Files database, a target
+        of another engine or a target whose version cannot take the backup gets 400
+        `invalid_request`; a SQLite or Files backup is refused before any connection, because it is
+        restored by downloading it. A target
+        that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same
         database that is already running gets 409 `already_running`. A PostgreSQL restore that
         needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose
         `detail` names the bytes needed and free. The target's secrets are used only by the running
@@ -3824,7 +4199,8 @@ paths:
         Public, because a browser link cannot carry the session: the single-use `token` from
         `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the
         master key and needs no separate metadata to be recovered. An expired, used, unknown or
-        wrong-purpose token gets 401 `unauthenticated`.
+        wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even
+        when the client accepts gzip.
       parameters:
         - name: token
           in: query
@@ -3941,7 +4317,8 @@ paths:
         `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master
         key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or
         wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment;
-        completing the `MASTER_KEY` step with `completeOnboardingStep` does.
+        completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without
+        HTTP gzip, even when the client accepts gzip.
       parameters:
         - name: token
           in: query
@@ -4240,6 +4617,14 @@ components:
       schema:
         type: string
         format: uuid
+    WorkspaceInvitationId:
+      name: workspaceInvitationId
+      in: path
+      required: true
+      description: The ID of the workspace invitation
+      schema:
+        type: string
+        format: uuid
     MemberId:
       name: memberId
       in: path
@@ -4306,6 +4691,14 @@ components:
       schema:
         type: string
         format: uuid
+    FileScanId:
+      name: fileScanId
+      in: path
+      required: true
+      description: The ID of the file scan
+      schema:
+        type: string
+        format: uuid
     BackupId:
       name: backupId
       in: path
@@ -4323,13 +4716,19 @@ components:
         type: string
         format: uuid
   securitySchemes:
-    sessionToken:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: databasus_session
       description: >-
-        The session token that a sign-in operation returns. An operation without `x-access: public`
-        answers 401 `unauthenticated` without a valid one.
+        The session cookie that a completed sign-in sets. The page's JavaScript cannot read it, and
+        no response body carries its value. An operation without `x-access: public` answers 401
+        `unauthenticated` without a valid one. A session has no time limit. It ends at a sign-out,
+        and when a password change or reset, a deactivation or an authenticator app reset ends every
+        session of its user. A request that records a use of the session, at most once every five
+        minutes, answers with a renewed cookie. A `POST`, `PUT`, `PATCH` or
+        `DELETE` that the browser reports as coming from another site answers 403
+        `permission_denied` before any other check.
   responses:
     Problem:
       description: An error in the RFC 9457 format
@@ -4499,7 +4898,7 @@ components:
     VerificationConfigInput:
       description: Verification Config Input
       type: object
-      required: [isAutomaticVerificationEnabled, scheduleType, schedule, notificationTriggers]
+      required: [isAutomaticVerificationEnabled, scheduleType, schedule, afterBackupKinds, notificationTriggers]
       properties:
         isAutomaticVerificationEnabled:
           type: boolean
@@ -4507,6 +4906,13 @@ components:
           $ref: "#/components/schemas/VerificationScheduleType"
         schedule:
           $ref: "#/components/schemas/Schedule"
+        afterBackupKinds:
+          description: >-
+            The kinds of physical backups whose completion starts an automatic verification when it
+            runs after each backup. Empty for a logical database
+          type: array
+          items:
+            $ref: "#/components/schemas/PhysicalBackupKind"
         notificationTriggers:
           type: array
           items:
@@ -4514,7 +4920,7 @@ components:
     VerificationConfig:
       description: Verification Config
       type: object
-      required: [databaseId, isAutomaticVerificationEnabled, scheduleType, schedule, notificationTriggers]
+      required: [databaseId, isAutomaticVerificationEnabled, scheduleType, schedule, afterBackupKinds, notificationTriggers]
       properties:
         databaseId:
           type: string
@@ -4525,22 +4931,67 @@ components:
           $ref: "#/components/schemas/VerificationScheduleType"
         schedule:
           $ref: "#/components/schemas/Schedule"
+        afterBackupKinds:
+          description: >-
+            The kinds of physical backups whose completion starts an automatic verification when it
+            runs after each backup. Empty for a logical database
+          type: array
+          items:
+            $ref: "#/components/schemas/PhysicalBackupKind"
         notificationTriggers:
           type: array
           items:
             $ref: "#/components/schemas/VerificationNotificationTrigger"
     StartVerificationInput:
-      description: Start Verification Input
+      description: >-
+        What a manual verification restores: exactly one of a backup, logical or physical, and a WAL
+        segment of a physical database. A WAL segment restores the database to the last transaction
+        WAL holds up to the segment's end
       type: object
-      required: [backupId]
       properties:
         backupId:
           type: string
           format: uuid
+        walSegmentId:
+          type: string
+          format: uuid
+    PhysicalBackupKind:
+      description: The kind of a physical backup whose completion can start a verification
+      type: string
+      enum: [FULL, INCREMENTAL]
+    VerificationMethod:
+      description: >-
+        How the verified database is backed up, which decides what a verification restores:
+        `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL
+        backups into a cluster
+      type: string
+      enum: [LOGICAL, PHYSICAL]
+    VerificationChecksumsStatus:
+      description: >-
+        `VERIFIED` when the restored cluster read every page with data checksums on;
+        `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read
+        without them
+      type: string
+      enum: [VERIFIED, DISABLED_ON_SOURCE]
+    PhysicalVerificationDetails:
+      description: What a physical verification restored and what the restored cluster showed
+      type: object
+      properties:
+        restoredToAt:
+          description: >-
+            The moment the cluster is restored to. A verification of a WAL range knows it from its
+            start, the others once the agent starts restoring
+          type: string
+          format: date-time
+        databaseCount:
+          description: The number of databases the restored cluster holds, templates excluded
+          type: integer
+        checksumsStatus:
+          $ref: "#/components/schemas/VerificationChecksumsStatus"
     Verification:
       description: Verification
       type: object
-      required: [id, databaseId, backupId, trigger, status, attemptCount, createdAt]
+      required: [id, databaseId, method, backupId, trigger, status, attemptCount, createdAt]
       properties:
         id:
           type: string
@@ -4548,9 +4999,18 @@ components:
         databaseId:
           type: string
           format: uuid
+        method:
+          $ref: "#/components/schemas/VerificationMethod"
         backupId:
+          description: >-
+            The restored backup: the logical backup of a logical verification or the chosen backup
+            of a manual physical one. Null for a physical verification that restores the latest
+            moment or a WAL range
           type: string
           format: uuid
+          nullable: true
+        physical:
+          $ref: "#/components/schemas/PhysicalVerificationDetails"
         agentId:
           type: string
           format: uuid
@@ -4666,6 +5126,10 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
+        invitationToken:
+          type: string
+          writeOnly: true
+          description: The token of a workspace invitation link, which the user accepts by signing up
     SignInRequest:
       type: object
       description: The credentials of a password sign-in
@@ -4681,23 +5145,56 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
-    Session:
+    SignedInUser:
       type: object
-      description: >-
-        A session of a signed-in user. The operation that creates it returns the token once; no
-        other operation returns it
-      required: [userId, email, token]
+      description: The user a completed sign-in signed in; the session itself travels in the cookie
+      required: [userId]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
+    Session:
+      type: object
+      description: An active session of the signed-in user
+      required: [id, device, createdAt, lastUsedAt, isCurrent]
+      properties:
+        id:
           type: string
-          description: The address of the signed-in user
-        token:
+          format: uuid
+          description: The ID of the session
+        device:
+          $ref: "#/components/schemas/SessionDevice"
+        createdAt:
           type: string
-          description: "The session token to send as `Authorization: Bearer <token>`"
+          format: date-time
+          description: When the user signed in
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: The last recorded use, written at most every five minutes
+        isCurrent:
+          type: boolean
+          description: Whether this session sent the request
+    SessionDevice:
+      type: string
+      description: >-
+        The kind of device the session was signed in from, classified once from the browser's
+        User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+      enum: [IPHONE, IPAD, ANDROID, WINDOWS, MACOS, LINUX, OTHER]
+    SessionPage:
+      type: object
+      description: One page of the user's active sessions, the most recently used first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+          description: The sessions on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
     OAuthSignInRequest:
       type: object
       description: The answer of an identity provider's authorization page
@@ -4728,7 +5225,7 @@ components:
     SignInCompleted:
       type: object
       description: The user is signed in
-      required: [outcome, userId, email, token]
+      required: [outcome, userId]
       properties:
         outcome:
           type: string
@@ -4738,12 +5235,6 @@ components:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
     SignInCodeRequired:
       type: object
       description: The password was correct, and a code went to the user's address
@@ -4800,19 +5291,13 @@ components:
           description: When the setup stops being confirmable
     AuthenticatorAppSetupSession:
       type: object
-      description: The connected app's recovery codes and the session of the signed-in user
-      required: [userId, email, token, recoveryCodes]
+      description: The connected app's recovery codes and the signed-in user
+      required: [userId, recoveryCodes]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
         recoveryCodes:
           type: array
           items:
@@ -4852,11 +5337,14 @@ components:
     SignInOptions:
       type: object
       description: What the sign-in page offers
-      required: [hasAnyUser]
+      required: [hasAnyUser, isRegistrationOpen]
       properties:
         hasAnyUser:
           type: boolean
           description: Whether the instance has a user; without one the page offers the first registration
+        isRegistrationOpen:
+          type: boolean
+          description: Whether anyone may sign up without an invitation link
     User:
       type: object
       description: A user of the instance
@@ -5025,9 +5513,8 @@ components:
     UserStatus:
       type: string
       description: >-
-        `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE`
-        for a deactivated user
-      enum: [INVITED, ACTIVE, INACTIVE]
+        `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
+      enum: [ACTIVE, INACTIVE]
     InstanceSettings:
       type: object
       description: The settings of the instance
@@ -5037,6 +5524,7 @@ components:
         - isMemberAllowedToCreateWorkspaces
         - twoFactorRequirement
         - isEmailConfigured
+        - isPublicUrlConfigured
       properties:
         isAllowExternalRegistrations:
           type: boolean
@@ -5052,6 +5540,11 @@ components:
         isEmailConfigured:
           type: boolean
           description: Whether the operator configured a mail server; it cannot be changed here
+        isPublicUrlConfigured:
+          type: boolean
+          description: >-
+            Whether the operator set DATABASUS_URL, the address that emailed invitation links point
+            to; it cannot be changed here
     InstanceSettingsUpdate:
       type: object
       description: The editable instance settings
@@ -5170,7 +5663,7 @@ components:
     WorkspaceMember:
       type: object
       description: A user in a workspace
-      required: [id, workspaceId, userId, email, name, role, isInvited, createdAt]
+      required: [id, workspaceId, userId, email, name, role, createdAt]
       properties:
         id:
           type: string
@@ -5192,13 +5685,104 @@ components:
           description: The name of the user
         role:
           $ref: "#/components/schemas/WorkspaceRole"
-        isInvited:
-          type: boolean
-          description: Whether the user was invited and has not finished sign-up
         createdAt:
           type: string
           format: date-time
           description: When the user joined the workspace
+    WorkspaceInvitation:
+      type: object
+      description: A live invitation into a workspace, without its link
+      required: [id, workspaceId, role, temporaryName, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The invitation ID
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace the invitation leads into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          description: The name the inviter gave; the invited person enters their own at sign-up
+        createdAt:
+          type: string
+          format: date-time
+          description: When the invitation was created
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working, three days after creation
+    CreatedWorkspaceInvitation:
+      description: The new invitation with the token of its link, returned only here
+      allOf:
+        - $ref: "#/components/schemas/WorkspaceInvitation"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: The token of the link `<origin>/invite#<token>`
+            emailDelivery:
+              type: string
+              enum: [SENT, FAILED]
+              description: >-
+                Present when the request named an email address; `FAILED` when the mail server did
+                not take the message, while the invitation stays live
+    WorkspaceInvitationCreation:
+      type: object
+      description: An invitation to create
+      required: [workspaceId, role, temporaryName]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace to invite into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          minLength: 1
+          description: A name to tell the invitation apart until the person signs up
+        email:
+          type: string
+          format: email
+          description: An address to email the link to; the person may sign up with any address
+    WorkspaceInvitationPage:
+      type: object
+      description: One page of live invitations, the oldest first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceInvitation"
+          description: The invitations on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
+    WorkspaceInvitationCheckRequest:
+      type: object
+      description: The token of an invitation link
+      required: [token]
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          description: The token from the fragment of the link
+    WorkspaceInvitationCheck:
+      type: object
+      description: What the invitation page shows before sign-up
+      required: [workspaceName, temporaryName]
+      properties:
+        workspaceName:
+          type: string
+          description: The name of the workspace the invitation leads into
+        temporaryName:
+          type: string
+          description: The name the inviter gave, offered as the name of the new account
     WorkspaceMemberPage:
       type: object
       description: One page of members, the oldest first
@@ -5224,22 +5808,9 @@ components:
         email:
           type: string
           format: email
-          description: The address of the user; an address without a user invites one
+          description: The address of an existing user
         role:
           $ref: "#/components/schemas/AssignableWorkspaceRole"
-    AddedWorkspaceMember:
-      description: The new member and whether the user was added or invited
-      allOf:
-        - $ref: "#/components/schemas/WorkspaceMember"
-        - type: object
-          required: [outcome]
-          properties:
-            outcome:
-              type: string
-              enum: [ADDED, INVITED]
-              description: >-
-                `ADDED` for a user who already had an account, `INVITED` for an address that got
-                an invited user
     WorkspaceMemberRoleChange:
       type: object
       description: A new workspace role
@@ -5777,13 +6348,20 @@ components:
           SFTP: "#/components/schemas/SftpStorageSettings"
     LocalStorageSettings:
       type: object
-      description: The data folder of the Databasus instance
+      description: The data folder of the Databasus instance, or a folder inside it
       required: [type]
       properties:
         type:
           type: string
           enum: [LOCAL]
           description: Always `LOCAL`
+        subPath:
+          type: string
+          maxLength: 255
+          description: >-
+            The folder of the stored files relative to the data folder, absent to store them in the data
+            folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`.
+            Fixed when the storage is created
     S3StorageSettings:
       type: object
       description: A bucket of Amazon S3 or of a service compatible with it
@@ -6125,7 +6703,17 @@ components:
     DatabaseConnectionFailure:
       type: string
       description: >-
-        The class of a failed connection where the type tells it, absent for any other failure
+        The class of a failed connection where the type tells it, absent for any other failure.
+        DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB
+        collections, which its backup cannot restore, so it must be added as MongoDB instead. The
+        SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a
+        server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not
+        run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the
+        database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user
+        cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files
+        test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a
+        server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed
+        path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
       enum:
         - CONNECTION_FAILED
         - PG_HBA_NO_ENTRY
@@ -6139,6 +6727,14 @@ components:
         - SYSTEM_IDENTIFIER_MISMATCH
         - NO_WAL_SWITCH_PRIVILEGE
         - PHYSICAL_REPLICATION_UNSUPPORTED
+        - DOCUMENTDB_COLLECTIONS
+        - HOST_PLATFORM_UNSUPPORTED
+        - READER_NOT_STARTED
+        - FILE_NOT_FOUND
+        - FILE_NOT_READABLE
+        - WAL_SHM_NOT_ACCESSIBLE
+        - NOT_SQLITE_DATABASE
+        - SFTP_UNAVAILABLE
     LimitedUserCheck:
       type: object
       description: Whether the connecting user may do more than a backup needs
@@ -6176,6 +6772,8 @@ components:
         - $ref: "#/components/schemas/MysqlSettings"
         - $ref: "#/components/schemas/MariadbSettings"
         - $ref: "#/components/schemas/MongodbSettings"
+        - $ref: "#/components/schemas/SqliteSettings"
+        - $ref: "#/components/schemas/FilesSettings"
       discriminator:
         propertyName: type
         mapping:
@@ -6184,6 +6782,8 @@ components:
           MYSQL: "#/components/schemas/MysqlSettings"
           MARIADB: "#/components/schemas/MariadbSettings"
           MONGODB: "#/components/schemas/MongodbSettings"
+          SQLITE: "#/components/schemas/SqliteSettings"
+          FILES: "#/components/schemas/FilesSettings"
     SshTunnelSettings:
       type: object
       description: >-
@@ -6219,9 +6819,210 @@ components:
           type: string
           writeOnly: true
           description: The passphrase of the private key, absent for a key without one
+    SshConnectionSettings:
+      type: object
+      description: >-
+        The SSH login to the server that holds a SQLite database or the files of a Files database.
+        For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader
+        leaves nothing behind. For Files, it only reads over SFTP and runs nothing
+      required: [host, port, username, authType]
+      properties:
+        host:
+          type: string
+          description: The host of the server
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: The SSH port of the server
+        username:
+          type: string
+          description: The user name on the server
+        authType:
+          $ref: "#/components/schemas/SshAuthType"
+        password:
+          type: string
+          writeOnly: true
+          description: The password, with `PASSWORD` authentication
+        privateKey:
+          type: string
+          writeOnly: true
+          description: The private key, with `PRIVATE_KEY` authentication
+        privateKeyPassphrase:
+          type: string
+          writeOnly: true
+          description: The passphrase of the private key, absent for a key without one
+    SqliteSettings:
+      type: object
+      description: >-
+        One SQLite database, backed up over SSH as a consistent copy of its file. Databasus does
+        not restore it; the backup downloads as the `.db` file
+      required: [type, sshConnection, filePath]
+      properties:
+        type:
+          type: string
+          enum: [SQLITE]
+          description: Always `SQLITE`
+        sshConnection:
+          $ref: "#/components/schemas/SshConnectionSettings"
+        filePath:
+          type: string
+          minLength: 2
+          description: >-
+            The absolute path of the database file on the server, without control characters. Any
+            other character is part of the file name
+    FilesSettings:
+      type: object
+      description: >-
+        Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive.
+        Databasus only reads there and does not restore the archive; the backup downloads as it is
+      required: [type, sshConnection, paths, exclusionPatterns]
+      properties:
+        type:
+          type: string
+          enum: [FILES]
+          description: Always `FILES`
+        sshConnection:
+          $ref: "#/components/schemas/SshConnectionSettings"
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 4096
+          description: >-
+            Absolute paths of files or directories as the SSH user sees them, in the order they are
+            archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and
+            no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another
+            listed path, and is not listed twice
+        exclusionPatterns:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: >-
+            Patterns that leave entries below the paths out. A pattern without `/` matches a name at
+            any depth; one that starts with `/` matches the whole path, segment by segment. `*`
+            matches characters within a name, `?` one character, and `**` as a whole segment any
+            number of segments. Matching is case-sensitive, and a pattern never leaves out a listed
+            path. `[` and `\` are refused, and so is a pattern listed twice
+    FileScanStatus:
+      type: string
+      description: Whether a file scan is still running or how it ended
+      enum: [RUNNING, COMPLETED, FAILED, CANCELED]
+    FileScanSums:
+      type: object
+      description: Files, directories and bytes
+      required: [fileCount, directoryCount, sizeBytes]
+      properties:
+        fileCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The number of regular files
+        directoryCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The number of directories
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The sum of the sizes of the files
+    FileScanPatternSums:
+      type: object
+      description: What one exclusion pattern left out
+      required: [pattern, excluded]
+      properties:
+        pattern:
+          type: string
+          description: The exclusion pattern
+        excluded:
+          $ref: "#/components/schemas/FileScanSums"
+    FileScan:
+      type: object
+      description: >-
+        A preview of what a backup of Files settings would hold, counted without reading file
+        content. Its counters only grow while it runs. It belongs to the user who started it and is
+        kept in memory until 10 minutes after it ends or until Databasus restarts
+      required:
+        - id
+        - status
+        - included
+        - total
+        - excludedByPattern
+        - unreadableCount
+        - unreadablePaths
+        - skippedSocketCount
+        - skippedFifoCount
+        - skippedDeviceCount
+        - elapsedSeconds
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The ID of the scan
+        status:
+          $ref: "#/components/schemas/FileScanStatus"
+        included:
+          $ref: "#/components/schemas/FileScanSums"
+        total:
+          $ref: "#/components/schemas/FileScanSums"
+        excludedByPattern:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileScanPatternSums"
+          description: >-
+            One entry per exclusion pattern in the order of the settings, zero included. An entry
+            that several patterns match counts for the first, and everything below an excluded
+            directory counts for the pattern that excluded the directory
+        unreadableCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Entries a backup would include that the SSH user cannot read or list; a backup fails on
+            them
+        unreadablePaths:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: At most the first 20 unreadable paths
+        skippedSocketCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Sockets a backup skips
+        skippedFifoCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: FIFOs a backup skips
+        skippedDeviceCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Device files a backup skips
+        currentDirectory:
+          type: string
+          description: The directory being read, absent once the scan ended
+        elapsedSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The time the scan ran, up to now or to its end
+        failureReason:
+          type: string
+          description: Why the scan failed, present only in `FAILED`
     SshAuthType:
       type: string
-      description: How Databasus signs in to the bastion
+      description: How Databasus signs in over SSH
       enum: [PASSWORD, PRIVATE_KEY]
     PostgresqlSslMode:
       type: string
@@ -6232,7 +7033,7 @@ components:
       type: string
       x-engine-values: true
       readOnly: true
-      description: The major version the server reported at the last save
+      description: A PostgreSQL major version
       enum: ["12", "13", "14", "15", "16", "17", "18", "19"]
     PostgresqlLogicalSettings:
       type: object
@@ -6255,7 +7056,9 @@ components:
           enum: [POSTGRES_LOGICAL]
           description: Always `POSTGRES_LOGICAL`
         version:
-          $ref: "#/components/schemas/PostgresqlVersion"
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: The major version the server reported at the last save
         host:
           type: string
           description: The host of the server
@@ -6320,7 +7123,9 @@ components:
           enum: [POSTGRES_PHYSICAL]
           description: Always `POSTGRES_PHYSICAL`
         version:
-          $ref: "#/components/schemas/PostgresqlVersion"
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: The major version the server reported at the last save
         host:
           type: string
           description: The host of the server
@@ -6405,6 +7210,15 @@ components:
           description: Whether the connection is encrypted, without verifying the server certificate
         sshTunnel:
           $ref: "#/components/schemas/SshTunnelSettings"
+        includeTables:
+          type: array
+          items:
+            type: string
+          description: >-
+            The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or
+            absent means the whole database, and an update without it clears the list. Procedures, functions
+            and events are dumped for the whole database regardless. Every name must exist and be visible to
+            the user, and a list whose names are all excluded is refused. A restore target ignores it.
         excludeTables:
           type: array
           items:
@@ -6456,6 +7270,15 @@ components:
           description: Whether the connection is encrypted, without verifying the server certificate
         sshTunnel:
           $ref: "#/components/schemas/SshTunnelSettings"
+        includeTables:
+          type: array
+          items:
+            type: string
+          description: >-
+            The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or
+            absent means the whole database, and an update without it clears the list. Procedures, functions
+            and events are dumped for the whole database regardless. Every name must exist and be visible to
+            the user, and a list whose names are all excluded is refused. A restore target ignores it.
         excludeTables:
           type: array
           items:
@@ -7202,7 +8025,6 @@ components:
         - human_verification_failed
         - email_not_found
         - password_incorrect
-        - registration_incomplete
         - password_not_set
         - password_not_set_google
         - password_not_set_github
@@ -7226,6 +8048,9 @@ components:
         - email_not_configured
         - admin_email_missing
         - already_member
+        - user_not_found
+        - invitation_not_found
+        - public_url_not_configured
         - cannot_change_own_role
         - owner_requires_transfer
         - workspace_not_empty
@@ -7451,7 +8276,9 @@ components:
     LogicalBackupSettings:
       type: object
       description: >-
-        The settings of a logical backup, a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database
+        The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB
+        database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a
+        Files database
       required: [type, schedule, retention, isRetryIfFailed, maxFailedTriesCount, notificationTriggers]
       properties:
         type:
@@ -7737,6 +8564,7 @@ components:
       required:
         - "token"
         - "expiresAt"
+        - "postgresqlVersion"
       properties:
         token:
           type: "string"
@@ -7745,6 +8573,10 @@ components:
           type: "string"
           description: "The expiry time, 15 minutes after issue"
           format: "date-time"
+        postgresqlVersion:
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: "The major of the source cluster the restore set comes from, which the restore runs"
     PhysicalBackupPage:
       type: "object"
       description: "physical backup page"
@@ -7824,6 +8656,12 @@ components:
         walSegmentsCount:
           type: "integer"
           description: "wal segments count"
+        lastWalSegmentId:
+          type: "string"
+          format: "uuid"
+          description: >-
+            The last WAL segment of a WAL range, which a manual verification of the range names.
+            Absent on backups
         hasGapBefore:
           type: "boolean"
           description: "Whether a WAL gap precedes the range"

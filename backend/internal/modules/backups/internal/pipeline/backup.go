@@ -38,12 +38,15 @@ type BackupSpec struct {
 type BackupResult struct {
 	// EncryptionHeader is nil for a backup stored without encryption.
 	EncryptionHeader *EncryptionHeader
-	// RawDatabaseSizeMb is 0 when the database's size could not be read before the dump.
+	// RawDatabaseSizeMb is what the dump measured, or else the size read before the dump; 0 when
+	// neither is known.
 	RawDatabaseSizeMb float64
 	// LargestIndexSizesMb is nil when the index sizes were not read, as SizeEstimate describes.
 	LargestIndexSizesMb []float64
 	TimescaledbVersion  string
-	StoredSizeMb        float64
+	// DatabaseVersion is the server version whose client wrote the dump, empty for SQLite and Files.
+	DatabaseVersion string
+	StoredSizeMb    float64
 	// Receipt is what the publishing transaction spends to keep the stored file.
 	Receipt storages.WriteReceipt
 }
@@ -88,6 +91,7 @@ func (p *Pipeline) runBackup(ctx context.Context, spec BackupSpec) (BackupResult
 
 	sizeEstimate := dumpSource.GetSizeEstimate(ctx)
 	timescaledbVersion := dumpSource.GetTimescaleDBVersion(ctx)
+	databaseVersion := dumpSource.GetDatabaseVersion()
 
 	result, err := p.streamDumpToStorage(ctx, backupStream{
 		spec:        spec,
@@ -98,9 +102,13 @@ func (p *Pipeline) runBackup(ctx context.Context, spec BackupSpec) (BackupResult
 		return BackupResult{}, err
 	}
 
-	result.RawDatabaseSizeMb = sizeEstimate.RawDbSizeMb
+	if result.RawDatabaseSizeMb == 0 {
+		result.RawDatabaseSizeMb = sizeEstimate.RawDbSizeMb
+	}
+
 	result.LargestIndexSizesMb = sizeEstimate.LargestIndexSizesMb
 	result.TimescaledbVersion = timescaledbVersion
+	result.DatabaseVersion = databaseVersion
 
 	return result, nil
 }
@@ -158,7 +166,7 @@ func (p *Pipeline) streamDumpToStorage(runCtx context.Context, stream backupStre
 	})
 	defer stopReportingProgress()
 
-	dumpErr := stream.dumpSource.Dump(backupCtx, chain.input)
+	dumpResult, dumpErr := stream.dumpSource.Dump(backupCtx, chain.input)
 
 	err = finishBackupStream(backupRun{
 		runCtx:       runCtx,
@@ -180,9 +188,10 @@ func (p *Pipeline) streamDumpToStorage(runCtx context.Context, stream backupStre
 
 	return BackupResult{
 		EncryptionHeader:    encryptionHeader,
-		RawDatabaseSizeMb:   0,
+		RawDatabaseSizeMb:   dumpResult.RawDbSizeMb,
 		LargestIndexSizesMb: nil,
 		TimescaledbVersion:  "",
+		DatabaseVersion:     "",
 		StoredSizeMb:        storedSizeMb,
 		Receipt:             <-storageWrite.write.Receipts,
 	}, nil

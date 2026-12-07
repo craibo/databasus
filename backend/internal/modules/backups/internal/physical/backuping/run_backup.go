@@ -21,7 +21,7 @@ type backupRunOptions struct {
 func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 	backup := options.Backup
 	logger := b.logger.With(slog.Any("backup_kind", backup.Kind))
-	backupCtx, isOpened := b.openBackupContext(ctx, logger, options.AttemptCopy, backup.DatabaseID)
+	backupCtx, isOpened := b.openBackupContext(ctx, logger, options.AttemptCopy, backup)
 	if !isOpened {
 		b.finalizeAsError(ctx, backup, catalog.BackupErrorPgBasebackupFailed, "failed to open backup context")
 		return
@@ -43,6 +43,7 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		ClientTools:     b.clientTools,
 		SourceDB:        backupCtx.Source,
 		DatabaseName:    backupCtx.Database.Name,
+		SourceClusterID: backup.SourceClusterID,
 		StorageID:       backupCtx.Storage.ID,
 		ConfigStorageID: options.AttemptCopy.ConfigStorageID,
 		FileStore:       b.storages,
@@ -52,6 +53,7 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		HistoryRepo:     b.historyRepo,
 		Copies:          b.copies,
 		WriteIncidents:  b.writeIncidents,
+		ClusterAdopter:  b.clusterAdopter,
 		Logger:          logger,
 		ProgressListener: func(completedMb float64, elapsedMs int64) {
 			if err := b.backupRepo.UpdateProgress(ctx, backup.ID, completedMb, elapsedMs); err != nil {
@@ -123,6 +125,10 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		}
 
 		logger.ErrorContext(ctx, "failed to persist physical result", slog.Any("error", err))
+		if errors.Is(err, catalog.ErrCompletedHandlerFailed) {
+			b.failUnpublished(ctx, backup, err)
+		}
+
 		return
 	}
 
@@ -133,5 +139,17 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 
 	if options.IsCallNotifier {
 		b.sendBackupNotification(ctx, backupCtx.Config, backupCtx.Database, backup, backupResult)
+	}
+}
+
+// failUnpublished ends a backup whose completion handler rolled its publication back, so its row
+// does not stay running and block the next backups until a restart.
+func (b *Backuper) failUnpublished(ctx context.Context, backup *catalog.Backup, publicationErr error) {
+	backup.Status = catalog.BackupStatusError
+	backup.ErrorReason = nil
+	backup.FailMessage = new("the backup could not be published: " + publicationErr.Error())
+
+	if _, err := b.lifecycle.Fail(ctx, backup); err != nil {
+		b.logger.ErrorContext(ctx, "failed to fail an unpublished physical backup", slog.Any("error", err))
 	}
 }

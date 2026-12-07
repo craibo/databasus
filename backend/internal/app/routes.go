@@ -22,6 +22,21 @@ var loadAgentContractRouter = sync.OnceValues(func() (routers.Router, error) {
 	return httpserver.NewAccessCheckedContractRouter(contract.Agent)
 })
 
+//nolint:gochecknoglobals // The immutable exclusions are parsed once per process and shared by applications; they hold no application state.
+var loadCompressionExcludedPathRegexs = sync.OnceValues(func() ([]string, error) {
+	userPathRegexs, err := httpserver.GetBinaryOperationPathRegexs(contract.OpenAPI)
+	if err != nil {
+		return nil, err
+	}
+
+	agentPathRegexs, err := httpserver.GetBinaryOperationPathRegexs(contract.Agent)
+	if err != nil {
+		return nil, err
+	}
+
+	return append(userPathRegexs, agentPathRegexs...), nil
+})
+
 // registerContractRoutes mounts the servers generated from the contract on a group that answers 500
 // to any route the contract does not describe.
 func (a *App) registerContractRoutes(router *gin.Engine) error {
@@ -36,7 +51,12 @@ func (a *App) registerContractRoutes(router *gin.Engine) error {
 	}
 
 	contractGuard := httpserver.RequireContractOperation(userContractRouter, a.logger)
-	contractRoutes := router.Group("/api/v1", contractGuard, a.usersModule.GetAccessMiddleware())
+	contractRoutes := router.Group(
+		"/api/v1",
+		contractGuard,
+		httpserver.RefuseCrossOriginChanges(a.logger),
+		a.usersModule.GetAccessMiddleware(),
+	)
 	errorHooks := apierror.NewHooks(apierror.Deps{Logger: a.logger})
 
 	a.usersModule.RegisterRoutes(contractRoutes, errorHooks)

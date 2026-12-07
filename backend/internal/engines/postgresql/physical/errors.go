@@ -88,7 +88,8 @@ func classifyServerError(err error) serverErrorKind {
 }
 
 var (
-	errByteStall            = errors.New("byte-stall watcher cancelled pg_basebackup")
+	errSourceStall          = errors.New("pg_basebackup sent no data within the stall limit")
+	errOutputStall          = errors.New("the output accepted no data within the stall limit")
 	errManifestWalk         = errors.New("manifest reconstruction failed")
 	errManifestSystemIDZero = errors.New(
 		"source system identifier is 0; cannot build a manifest pg_combinebackup would accept",
@@ -98,7 +99,8 @@ var (
 type BaseBackupErrorKind int
 
 const (
-	BaseBackupStalled BaseBackupErrorKind = iota
+	BaseBackupSourceStalled BaseBackupErrorKind = iota
+	BaseBackupOutputStalled
 	BaseBackupCodecRejected
 	BaseBackupManifestBroken
 	BaseBackupContextEnded
@@ -134,14 +136,25 @@ func truncateStderr(stderr []byte) string {
 type SourceIdentityError struct {
 	ExpectedSystemIdentifier string
 	ActualSystemIdentifier   string
+	// ActualVersion is the major the connected server reports, empty when it reports none.
+	ActualVersion pgshared.Version
 }
 
 func (e *SourceIdentityError) Error() string {
-	return fmt.Sprintf(
+	message := fmt.Sprintf(
 		"SYSTEM_IDENTIFIER_MISMATCH: expected cluster %s, connected to %s; restore routing to the original cluster to resume WAL streaming",
 		e.ExpectedSystemIdentifier,
 		e.ActualSystemIdentifier,
 	)
+
+	if e.ActualVersion != "" && !e.ActualVersion.IsPhysicalBackupSupported() {
+		message += fmt.Sprintf(
+			"; the connected cluster runs PostgreSQL %s, and physical backups support %s",
+			e.ActualVersion, pgshared.GetPhysicalBackupVersionRange(),
+		)
+	}
+
+	return message
 }
 
 var ErrSourceIdentityMissing = errors.New(
