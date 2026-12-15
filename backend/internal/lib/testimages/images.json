@@ -154,12 +154,12 @@
       },
       "reference": "ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0@sha256:2386795ec2aa7ae559304361979f1dc5708d383ee9020ae63dadc2940dfe58f7"
     },
-    "golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d": {
+    "golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb": {
       "platforms": {
-        "linux-arm64": "sha256:96335ac31f35abde9f40cbb1032e06d8571fc43c51230e9a90e14145debc6199",
-        "linux-x64": "sha256:2cd7e1ebf475c6208122d2b9cefc638d98fcc8dfd8554c8872c9dd0c21f4ac61"
+        "linux-arm64": "sha256:415670ab4a30986227548917c70397d4197aaed50dd7d0e79a2bb29803b1ac1d",
+        "linux-x64": "sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8"
       },
-      "reference": "docker.io/library/golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d"
+      "reference": "docker.io/library/golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb"
     },
     "mariadb:10.1": {
       "platforms": {
@@ -453,12 +453,26 @@
       },
       "reference": "docker.io/library/registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c"
     },
+    "timescale/timescaledb-ha:pg16.16-ts2.32.0": {
+      "platforms": {
+        "linux-arm64": "sha256:b2940c2dab0f0006dde12362ee5890255e55376c086b510d33df1b5093ab6eb7",
+        "linux-x64": "sha256:c83a6bde4b65285663651067b2c6a168c8051b374e34c937465d5fa02e33b489"
+      },
+      "reference": "docker.io/timescale/timescaledb-ha:pg16.16-ts2.32.0@sha256:e5b552176abcb6a570466197bb9ea400a4f33fbf63e81a302a96a97726774fe7"
+    },
     "timescale/timescaledb:2.17.0-pg17": {
       "platforms": {
         "linux-arm64": "sha256:03027b6c6d310e7275f4531860804ab7a48c80eead0f9eafb127b75546721ed2",
         "linux-x64": "sha256:9ccd527cf39c46724996f9722eab536732aac52ec24f4ac3cfa912883ab95da7"
       },
       "reference": "docker.io/timescale/timescaledb:2.17.0-pg17@sha256:3937e6efadb2fa38bab0f41647e6353be9d07ae5e53d2aa27fe452a6cd32291b"
+    },
+    "timescale/timescaledb:2.32.0-pg16": {
+      "platforms": {
+        "linux-arm64": "sha256:c4711fc59a1b0f2aa4444fecd3448aee4a157f1c5236279a144bbdfef849ca4d",
+        "linux-x64": "sha256:62a5323a3c2e35f16b8e0a9fb8f15ac4bb7d95d57f5a95ab7767d4fcb51b9e8d"
+      },
+      "reference": "docker.io/timescale/timescaledb:2.32.0-pg16@sha256:2f87efeaec6fbdd3ba4a6993b921c05d069cd8e980792cb23c7c5f32a6fe68a7"
     }
   },
   "schema": 1
