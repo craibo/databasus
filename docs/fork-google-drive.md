@@ -25,6 +25,7 @@ A merge conflict can only happen in these files. Keep the Google Drive lines and
 | Migration | `migrations/20261109083400_remove_google_drive_storage.sql` | Upstream's refusal and table drops are replaced by a no-op. The file keeps its upstream name so migration history stays identical. |
 | Retirement tests | `e2e/upgrade/*retirement*`, `cmd/databasus/storage_upgrade_test.go`, `internal/app/storage_upgrade_test.go`, `storages/retired_provider_test.go` | Google Drive cases are removed. Rclone cases stay. |
 | Frontend | `entities/storages/*`, `features/edit-storage/*`, `pages/storages/*`, `app/ui/App.tsx`, the seven locale files, browser fixtures | The provider type, its form, its card and its strings. |
+| Agent instructions | `AGENTS.md`, `CLAUDE.md`, `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `website/CLAUDE.md`, `assets/readme/CLAUDE.md` | Upstream has no `CLAUDE.md` files; keep them. Keep the fork note at the end of `AGENTS.md`. |
 
 ## Docker image and releases
 

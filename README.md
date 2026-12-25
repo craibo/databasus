@@ -40,7 +40,33 @@
   <p style="margin-top: 20px; margin-bottom: 20px; font-size: 1.2em;">
     <a href="https://databasus.com" target="_blank"><strong>🌐 Databasus website</strong></a>
   </p>
-  
+
+  <table align="center">
+    <tr>
+      <th align="center">For servers</th>
+      <th align="center">For desktops</th>
+    </tr>
+    <tr>
+      <td align="center">
+        <a href="#option-1-automated-installation-script-recommended-linux-only"><img src="assets/installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#option-2-simple-docker-run"><img src="assets/installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#option-3-docker-compose-setup"><img src="assets/installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#option-4-kubernetes-with-helm"><img src="assets/installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      </td>
+      <td align="center">
+        <a href="https://databasus.com/installation/?os=windows#desktop-download"><img src="website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=ubuntu#desktop-download"><img src="website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=debian#desktop-download"><img src="website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=fedora#desktop-download"><img src="website/public/images/installation/fedora.svg" alt="Fedora" title="Fedora" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=arch#desktop-download"><img src="website/public/images/installation/arch.svg" alt="Arch Linux" title="Arch Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=rocky#desktop-download"><img src="website/public/images/installation/rocky.svg" alt="Rocky Linux" title="Rocky Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=alma#desktop-download"><img src="website/public/images/installation/alma.svg" alt="AlmaLinux" title="AlmaLinux" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=centos#desktop-download"><img src="website/public/images/installation/centos.svg" alt="CentOS" title="CentOS" width="30" height="30"/></a>
+        <a href="https://databasus.com/installation/?os=opensuse#desktop-download"><img src="website/public/images/installation/opensuse.svg" alt="openSUSE" title="openSUSE" width="30" height="30"/></a>
+      </td>
+    </tr>
+  </table>
+
   <img src="assets/dashboard-dark.svg" alt="Databasus Dark Dashboard" width="800" style="margin-bottom: 10px;"/>
 
   <img src="assets/dashboard.svg" alt="Databasus Dashboard" width="800"/>
@@ -335,7 +361,9 @@ Fixed vulnerabilities are published as advisories, with CVEs where assigned, on 
 
 Set days only on a bucket with Object Lock enabled and no default retention. Databasus verifies irreversible COMPLIANCE on each version from upload initiation. Leave days empty to inherit bucket rules without checking a minimum until removal. Pause uploads and connection tests and let pending writes finish before changing defaults. A change between inspection and creation can override the intended protection.
 
-Allow configuration and retention reads, retention writes and version reads. Cleanup also needs version listing, deletion and legal hold checks. If you set a minimum number of days and Databasus cannot tell whether S3 stored the object, the write fails and cleanup stays pending. With days empty, Databasus can retry after a lost response and succeed. Test files can remain after a lost response, under protection or when a replaceable file cannot be deleted safely. Remove them after expiry.
+Grant access to read Object Lock settings, retention and legal holds. Allow retention writes and version reads, listing and deletion. If no minimum was set at upload, Databasus can remove the catalog entry even when S3 denies or does not support these policy reads. A hidden lock can leave files behind and permanently prevent restoration.
+
+If you set a minimum number of days and Databasus cannot tell whether S3 stored the object, the write fails and cleanup stays pending. With days empty, Databasus can retry after a lost response and succeed. Test files can remain after a lost response, under protection or when a replaceable file cannot be deleted safely. Remove them after expiry.
 
 Before upgrading, reconcile all files and pending deletions with the current destination. Earlier changes cannot be reconstructed and matching versions in the wrong bucket could be permanently deleted. Migration records the current destination for existing files and pending deletions with no address history.
 
@@ -348,3 +376,6 @@ This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENS
 ## 💬 Community
 
 Join our large community of developers, DBAs and DevOps engineers. Chat with us on Telegram [@databasus_community](https://t.me/databasus_community) and [Discord](https://databasus.com/discord).
+
+- [Databasus on the official PostgreSQL Wiki](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus in the CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

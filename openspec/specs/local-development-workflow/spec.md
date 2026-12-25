@@ -29,7 +29,7 @@ The `mise run` menu SHALL show only `run`, `test`, `lint`, `format`, `doctor`, `
 
 ### Requirement: The full command runs the Docker test suites
 
-`mise run test` SHALL run in the Ubuntu development VM and SHALL start the bundled database clients with the shared libraries that the VM provides under their own names, without creating aliases for missing ones. It SHALL start the shared test PostgreSQL server and no other development service, pull the database engine and object storage images the backend tests reference, and install the frontend dependencies from the lockfile, as `mise run run` does. It SHALL run every test package of the backend module except the upgrade test with its comparison helper, which run in the upgrade suite. It SHALL also run the frontend unit and screen tests, script tests, review hook tests, browser e2e unit tests, frontend browser UI, the upgrade test, browser end-to-end scenarios, lifecycle checks and lifecycle interruption checks. Each test that asks for a migrated internal database SHALL get one as that capability describes; a migration test that asks for an empty internal database SHALL get one with no migration applied and SHALL apply the migrations it needs itself, and packages that need no database SHALL open none. A package in a new directory of the module SHALL join this run without any change to the selection. Each suite SHALL start as soon as what it needs is ready and SHALL NOT wait for an unrelated suite to finish. Suites that run the application image SHALL start once the run has that image. The crashed-run probes and then the lifecycle interruption checks SHALL run while no other browser end-to-end run of the same command is active: neither SHALL start while another browser end-to-end run of the command is active, and the command SHALL start no other browser end-to-end run until both have ended. A failed suite SHALL NOT stop or prevent any other suite: every suite that can start SHALL run to its end, and the lifecycle interruption checks SHALL run even when the crashed-run probes fail. Only a failed image build SHALL keep suites from starting, namely those that run the image. The command SHALL then exit with a non-zero status and name each failed suite and test and each suite that could not start. When the developer interrupts the command, every suite's process SHALL exit, and no compose project, container, network or volume that the run's suites started SHALL remain, nor the image the run built; the shared test PostgreSQL server SHALL keep running. It SHALL take the same machine-wide lock as `mise run test-change`, and SHALL NOT update browser visual references. CI SHALL run its individual suites rather than `mise run test`. Podman and filesystem tests SHALL remain separate because they require additional host configuration.
+`mise run test` SHALL run in the Ubuntu development VM and SHALL start the bundled database clients with the shared libraries that the VM provides under their own names, without creating aliases for missing ones. It SHALL start the shared test PostgreSQL server and no other development service, pull the database engine and object storage images the backend tests reference, and install the frontend dependencies from the lockfile, as `mise run run` does. It SHALL run every test package of the backend module except the upgrade test with its comparison helper, which run in the upgrade suite. It SHALL also run the native Desktop suite, frontend unit and screen tests, script tests, review hook tests, browser e2e unit tests, frontend browser UI, the upgrade test, browser end-to-end scenarios, lifecycle checks and lifecycle interruption checks. Each test that asks for a migrated internal database SHALL get one as that capability describes. A migration test that asks for an empty internal database SHALL get one with no migration applied and SHALL apply the migrations it needs itself, and packages that need no database SHALL open none. A package in a new directory of the module SHALL join this run without any change to the selection. Each suite SHALL start as soon as what it needs is ready and SHALL NOT wait for an unrelated suite to finish. Suites that run the application image SHALL start once the run has that image. The crashed-run probes and then the lifecycle interruption checks SHALL run while no other browser end-to-end run of the same command is active. Neither SHALL start while another browser end-to-end run of the command is active, and the command SHALL start no other browser end-to-end run until both have ended. A failed suite SHALL NOT stop or prevent any other suite. Every suite that can start SHALL run to its end, and the lifecycle interruption checks SHALL run even when the crashed-run probes fail. A failed server image build SHALL block only suites that use that image. A failed Desktop build SHALL block only the Desktop suite. A failed dependency installation SHALL block only the checks requiring those dependencies. The command SHALL then exit with a non-zero status and name each failed suite and test and each suite that could not start. When the developer interrupts the command, every suite's process SHALL exit, and no compose project, container, network or volume that the run's suites started SHALL remain, nor the image the run built. The shared test PostgreSQL server SHALL keep running. `mise run test` SHALL take the same machine-wide lock as `mise run test-change`, and SHALL NOT update browser visual references. CI SHALL run its individual suites rather than `mise run test`. Podman and filesystem tests SHALL remain separate because they require additional host configuration.
 
 #### Scenario: All ordinary Docker checks pass
 
@@ -98,6 +98,12 @@ The `mise run` menu SHALL show only `run`, `test`, `lint`, `format`, `doctor`, `
 - **WHEN** a developer presses Ctrl+C while the backend packages, the image build or the upgrade test, the browser UI suite, the browser end-to-end scenarios and the lifecycle checks run at the same time
 - **THEN** no process of any suite remains, and no compose project, container, network or volume of the run's suites remains, nor the image the run built
 - **AND** the shared test PostgreSQL server is still running
+
+#### Scenario: Desktop and frontend share preparation
+
+- **WHEN** a full run or change plan includes Desktop and frontend checks
+- **THEN** the runner installs the frontend dependencies once and lets each check proceed as soon as its prerequisites are ready
+- **AND** a Desktop build failure leaves the frontend checks running
 
 ### Requirement: Frontend lint is one complete check
 
@@ -1065,13 +1071,12 @@ Each CI test matrix job SHALL run its groups through `mise run test-group <group
 
 ### Requirement: Shared platform test group rules
 
-Each platform test group SHALL define its supported platforms in one place. Local commands and CI SHALL select platform test groups before assigning packages to CI test groups and shards. The documentation table uses the same data. Missing platform rules or ambiguous group membership cause an explicit selection error.
+Each platform test group SHALL define its supported platforms in one place. Local commands and CI SHALL select platform test groups before assigning packages to CI test groups and shards. Missing platform rules or ambiguous group membership cause an explicit selection error.
 
 #### Scenario: Change the platforms for a group
 
 - **WHEN** a developer changes group applicability in one place
 - **THEN** local and CI selection agree for that group on each platform
-- **AND** the table updates from those rules without separate lists in documentation or commands
 
 #### Scenario: Group unavailable on the current platform
 
@@ -1228,9 +1233,9 @@ Developers SHALL be able to prepare a clean Windows x64 checkout using documente
 - **WHEN** a Windows or Linux test backs up SQLite over SSH from a Linux test server
 - **THEN** the test and backend run natively while the reader runs on the Linux server's architecture and returns source database data
 
-### Requirement: Native test data isolation
+### Requirement: Native single-user test data isolation
 
-Desktop startup checks SHALL use a separate profile and local cluster per independent scenario. Each run SHALL preserve user and neighboring run data, protect temporary secrets and omit them from reports. Host elevation is permitted only for a separate access check involving another account.
+Desktop startup checks in local runs SHALL use a separate profile and local cluster per independent scenario. Each run SHALL preserve user and neighboring run data, protect temporary secrets and omit them from reports, without the test runner requesting host elevation or creating temporary local Windows accounts.
 
 #### Scenario: Both profile selection methods
 
@@ -1243,17 +1248,6 @@ Desktop startup checks SHALL use a separate profile and local cluster per indepe
 - **WHEN** a developer interrupts a Windows run after a client and its descendant start
 - **THEN** the entire process tree stops and the run removes its temporary profiles and containers
 - **AND** a concurrent direct test and shared test PostgreSQL server keep running
-
-#### Scenario: Interrupted access check
-
-- **WHEN** a run stops after the separate Windows access check creates its temporary account
-- **THEN** the account and its test data are removed and existing accounts remain intact
-- **AND** the command waits for confirmation and reports cleanup failure with a nonzero exit if it cannot confirm removal
-
-#### Scenario: Elevation refused
-
-- **WHEN** a selected Windows access check cannot obtain elevation
-- **THEN** the command reports preparation failure and exits nonzero without counting a pass or skip
 
 ### Requirement: Windows bundle provenance and completeness
 
@@ -1288,3 +1282,124 @@ On Linux x64, Linux arm64 and Windows x64, `mise run test`, `mise run test-chang
 
 - **WHEN** cleanup fails after a test failure
 - **THEN** the log preserves both causes and the command exits nonzero
+
+### Requirement: One native Desktop group
+
+On Linux x64, Linux arm64 and Windows x64, the full local run SHALL include the `desktop` group once. A change plan selecting Desktop and `mise run test-group desktop` locally or after CI selection SHALL run the same applicable tests on the same host and revision. Desktop alone SHALL require no container service, shared database or server image.
+
+#### Scenario: Repeat the selection
+
+- **WHEN** a developer repeats a CI selection with the same application on the same platform
+- **THEN** both runs execute the same general checks of profile protection, local services, window behavior, relaunch and workspace recovery
+- **AND** both run the scheduled recovery scenario separately exactly once
+- **AND** platform exclusions identify the affected cases and reasons
+
+#### Scenario: Scheduled recovery
+
+- **WHEN** the window is hidden and the scheduled backup completes
+- **THEN** the test confirms encryption, reopens the existing window, restores into a separate database and compares the source and restored rows
+- **AND** the check requires no external database or storage service
+
+### Requirement: Prepare the native application
+
+A local Linux run without a supplied application SHALL build only the host target from the current checkout. Windows and CI SHALL require an explicitly supplied unpacked application. Before launch the runner SHALL verify the supplied build's native target, checkout revision, desktop executable, application entry point and backend executable. Failure SHALL stop Desktop preparation without rebuilding or substituting another application.
+
+#### Scenario: Fresh Linux checkout
+
+- **WHEN** a developer selects Desktop locally on Linux arm64 without supplying an application
+- **THEN** both steps use one fresh Linux arm64 build including local changes
+
+#### Scenario: Replay a supplied build
+
+- **WHEN** the caller supplies a matching unpacked application
+- **THEN** both steps use that application and its bundled programs without rebuilding or modifying it
+
+#### Scenario: Missing or mismatched application
+
+- **WHEN** a required application is absent, a launch file is missing, or the build identity is absent, unreadable or names another platform or commit
+- **THEN** preparation fails with a diagnostic and nonzero exit, both steps are reported as not started and independent suites continue
+
+#### Scenario: A bundled client is lost after assembly
+
+- **WHEN** the supplied application passes the launch checks but a required database client is missing
+- **THEN** the application detects the failure during startup and the affected test step fails
+- **AND** the runner reports the execution failure without substituting a different build
+
+### Requirement: Report both Desktop results
+
+The runner SHALL record preparation, general checks, scheduled recovery and cleanup with durations and outcomes in the run log. Each test step SHALL execute applicable cases to pass. Either failure, an empty step, interruption or a preparation or cleanup error SHALL fail the command. Failures SHALL remain visible together.
+
+#### Scenario: General checks fail
+
+- **WHEN** a general check fails after successful setup
+- **THEN** scheduled recovery still runs and the log retains the failing test name and both results
+
+#### Scenario: No scheduled test executes
+
+- **WHEN** scheduled recovery selects no test or all its tests skip
+- **THEN** the runner identifies the empty step and fails even if the general checks passed
+
+#### Scenario: Cleanup also fails
+
+- **WHEN** recovery fails and a temporary directory cannot be removed
+- **THEN** the report preserves both errors and the general result
+
+### Requirement: Protect Desktop test resources
+
+Desktop checks MUST run as an ordinary user with the application sandbox and profile access checks enabled. Each scenario MUST use private profiles, data and available loopback ports. On success, failure and interruption the runner MUST stop its descendants and remove its temporary data before releasing the run lock. It MUST preserve supplied builds and unrelated resources and keep credentials out of logs.
+
+#### Scenario: Windows cluster initialization
+
+- **WHEN** the scheduled scenario runs on Windows in an interactive session on NTFS
+- **THEN** the application creates a private cluster directory beneath the temporary parent
+- **AND** unsafe existing directories still fail access checks
+
+#### Scenario: Interrupt the window check
+
+- **WHEN** the command is interrupted with the window and both local services running
+- **THEN** the run leaves no owned processes, listeners, test profiles or temporary application
+- **AND** the real user profile, a neighboring test and its data, and the shared test database remain intact
+- **AND** the log records the interruption and any cleanup failure
+
+### Requirement: Run the Debian Desktop E2E
+
+On Linux x64 and arm64, `mise run test-group desktop-e2e-debian-12` SHALL run the installed Desktop scenario. The local default and native Desktop groups MUST leave it opt-in.
+
+#### Scenario: Finish or interrupt the run
+
+- **WHEN** the group succeeds, fails or is interrupted
+- **THEN** it releases its own resources and preserves supplied builds and unrelated data
+
+### Requirement: Reproduce a Linux package check locally
+
+Every registered Linux release SHALL have an opt-in `mise run test-group desktop-e2e-<distribution>` check. A local replay of a CI result MUST use the same pinned system image, native architecture, package format, baseline and candidate revisions and versions. Developers MAY build packages locally or supply the matching unpacked candidate without downloading CI artifacts. The default local run and native Desktop group MUST omit these checks.
+
+#### Scenario: Repeat one failed installation
+
+- **WHEN** a developer selects `desktop-e2e-fedora-45` on Linux arm64
+- **THEN** the runner uses the arm64 RPM pair for Fedora 45 and reports both recovery outcomes
+- **AND** the runner preserves supplied applications and packages
+
+#### Scenario: Reject packages from another build
+
+- **WHEN** a locally built or supplied package installs a build with the wrong target, version or revision
+- **THEN** the check fails before launching that build, even if the package filename matches
+- **AND** the runner checks the pinned revision for the baseline and the current checkout revision for the candidate
+
+#### Scenario: Check two releases together
+
+- **WHEN** a single change plan selects Debian 12 and Debian 13 on the same host
+- **THEN** both runs use the same package pair and each completes both restores with independent databases, storage and profiles
+
+#### Scenario: Release resources between distributions
+
+- **WHEN** an installation check finishes, fails or is interrupted
+- **THEN** the runner removes that check's containers, network, volumes and private files before the next distribution starts or the run exits
+- **AND** shared packages remain available to later checks and unrelated resources stay intact
+- **AND** a cleanup error fails the run and prevents subsequent installations
+- **AND** the runner still attempts cleanup by root run ID on exit
+
+#### Scenario: Unsupported
+
+- **WHEN** the developer requests an unknown distribution or a required CI group cannot run on this host
+- **THEN** preparation fails before installation without substituting a different system or using emulation

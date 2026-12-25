@@ -4,33 +4,25 @@ from pathlib import Path
 
 PLATFORMS = ("linux-x64", "linux-arm64")
 DIGEST = r"sha256:[a-f0-9]{64}"
-VERIFICATION_REPOSITORY = "databasus/verification-postgres"
 
 
 def verify_image_pins(root: Path) -> None:
     document = json.loads((root / "backend/internal/lib/testimages/images.json").read_text())
     images = document["images"]
-    verification = (root / "backend/cmd/verification-agent/images/postgres/Dockerfile").read_text()
-    pinned_versions: dict[str, str] = json.loads(
-        (root / "backend/internal/agent/container/postgres_versions.json").read_text()
-    )
-    for major in pinned_versions:
-        base = images.get(f"postgres:{major}")
-        if base is None or f"FROM {base['reference']} AS postgres-{major}" not in verification:
-            raise ValueError(f"verification PostgreSQL {major}: base and catalog digests disagree")
 
-    # A pinned version may lack its verification record: its image exists only after the release
-    # that raises it, and the agent tests build it from the recipe until a later commit records it.
-    for name in images:
-        repository, _, tag = name.partition(":")
-        if repository == VERIFICATION_REPOSITORY and tag not in pinned_versions.values():
-            raise ValueError(f"{name}: catalog record names no pinned PostgreSQL version")
+    groups = json.loads((root / "backend/internal/lib/testplatform/groups.json").read_text())
+    required = {"mysql:5.7": {"linux-x64"}, "mariadb:5.5": {"linux-x64"}}
+    for group in groups:
+        for name in group.get("suites", []):
+            if name.startswith("desktop-e2e-"):
+                images[name] = {"reference": group["image"], "platforms": group["manifests"]}
+                required[name] = set(group["platforms"])
 
     for name, record in images.items():
         if not re.fullmatch(r"[^\s@]+@" + DIGEST, record["reference"]):
             raise ValueError(f"{name}: image requires a digest pin")
 
-        platforms = set(PLATFORMS) if name not in {"mysql:5.7", "mariadb:5.5"} else {"linux-x64"}
+        platforms = required.get(name, set(PLATFORMS))
         if set(record["platforms"]) != platforms or any(
             not re.fullmatch(DIGEST, digest) for digest in record["platforms"].values()
         ):

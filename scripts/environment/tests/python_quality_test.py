@@ -39,7 +39,7 @@ class PythonQualityTest(unittest.TestCase):
             "MISE_TRUSTED_CONFIG_PATHS": str(self.root),
         }
         self.git("init", "--quiet")
-        for path in (".agent-hooks", "e2e/browser/scenarios"):
+        for path in ("scripts", "e2e/browser/scenarios"):
             (self.root / path).mkdir(parents=True)
         for path in (
             "scripts/python_quality.py",
@@ -255,7 +255,15 @@ class PythonQualityTest(unittest.TestCase):
                 'run = "python3 scripts/python_quality.py lint"',
             ]
         )
-        for name in ("backend:lint", "frontend:lint", "lint-shell", "lint-workflows"):
+        for name in (
+            "backend:lint",
+            "frontend:lint",
+            "desktop:lint",
+            "website:lint",
+            "review-plugin:lint",
+            "lint-shell",
+            "lint-workflows",
+        ):
             command = (
                 "printf 'frontend lint failed\\n'; exit 23" if name == "frontend:lint" else "true"
             )

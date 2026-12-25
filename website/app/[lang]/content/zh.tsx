@@ -251,7 +251,7 @@ export default function Index() {
                 name: "Databasus 的普及程度如何？",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus 拥有超过 260 万次 Docker 拉取和 9.2k GitHub star。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。",
+                  text: "Databasus 拥有超过 260 万次 Docker 拉取和 9.2k GitHub star。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。PostgreSQL 官方 Wiki 和 CNCF Landscape 都将 Databasus 列为 PostgreSQL 备份工具。",
                 },
               },
               {
@@ -333,7 +333,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    通过 Docker 自托管部署
+                    下载
                   </a>
 
                   <a
@@ -1249,29 +1249,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">开始使用</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  如何安装？
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  Databasus
-                  支持多种安装方式，本地和云端均可。两种方式都极其简单，即使没有任何运维或
-                  DevOps 经验也能轻松上手
-                </p>
-              </div>
-
-              <InstallationComponent lang="zh" />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent lang="zh" />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -1380,6 +1358,26 @@ export default function Index() {
                 answer={
                   <>
                     Databasus 拥有超过 260 万次 Docker 拉取和 9.2k GitHub star。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。
+                    <br />
+                    <br />
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      PostgreSQL 官方 Wiki
+                    </a>{" "}
+                    和{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>{" "}
+                    都将 Databasus 列为 PostgreSQL 备份工具。
                     <br />
                     <br />
                     它作为重要的关键项目入选了 Anthropic 和 OpenAI

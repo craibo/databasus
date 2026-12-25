@@ -176,32 +176,32 @@ When one backend test group fails, the other groups SHALL run to completion and 
 
 ### Requirement: Publishing and release require the lint and every test group
 
-CI SHALL select a release version, publish an image or create a release only after the existing lint, security and image checks and every required test suite have passed for the same commit. Every required architecture, whole group and shard SHALL be included. Failed, cancelled, skipped, missing or timed-out required checks SHALL prevent these operations; an explicitly unavailable version scenario does not excuse a missing suite. Parallel execution SHALL NOT permit a result from one architecture to stand in for the other.
+Version selection confirms the candidate version and authorizes publication. CI SHALL select a release version, publish an image or create a release only after lint, security, image checks and all required jobs pass for the same commit. For matrix jobs, every configured architecture, group and shard MUST pass. The release gate does not detect entries removed from the matrix.
 
 #### Scenario: Lint fails on main
 
-- **WHEN** backend lint fails on a push to `main` while every required test passes
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** backend lint fails on main despite all tests passing
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: One group fails on main
 
-- **WHEN** all other prerequisites pass but one arm64 physical shard fails
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** one configured arm64 physical shard fails
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: The upgrade test fails on main
 
-- **WHEN** all other prerequisites pass but the upgrade check fails on either architecture
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** the upgrade check fails on either configured architecture
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: A required check is cancelled or skipped
 
-- **WHEN** any required architecture's test check is cancelled, skipped, missing or times out
-- **THEN** its absence of success prevents version selection and every publication operation
+- **WHEN** a configured required check is cancelled, skipped, missing or times out
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: Only x64 passes
 
-- **WHEN** every amd64 check passes but the corresponding arm64 checks have not all passed
-- **THEN** the commit is not eligible for release
+- **WHEN** all amd64 checks pass but a configured arm64 check has yet to pass
+- **THEN** the commit remains ineligible for release
 
 ### Requirement: The lint jobs check Go dependencies
 
@@ -386,11 +386,11 @@ The local command without shard selection SHALL continue to run the complete UI 
 
 ### Requirement: Browser end-to-end verification gates release
 
-CI SHALL run the main browser end-to-end suite in its own `test-e2e-browser` checks on both required architectures for automatic `main` runs and manual `develop` runs, with no develop exemption. These checks SHALL run the suite's unit checks and complete real-application scenario suite. Three separate `test-e2e-browser-lifecycle` groups, `failures`, `interruption` and `isolation`, SHALL cover the applicable lifecycle probes on each architecture. Every lifecycle probe SHALL belong to exactly one group under the same execution environment. New tests and test files SHALL join a group automatically; existing image-dependent exclusions SHALL remain the same as for the complete local lifecycle command.
+CI SHALL run the main browser end-to-end suite in its own `test-e2e-browser` checks on both required architectures for automatic `main` runs and manual `develop` runs, with no develop exemption. These checks SHALL run the suite's unit checks and complete real-application scenario suite. Separate `test-e2e-browser-lifecycle` entries covering `failures`, `interruption` and `isolation` SHALL cover the applicable lifecycle probes on each architecture, with `arm64` splitting each group into two shards via the suite's shard selector so every probe runs exactly once per architecture. New tests and test files SHALL join a group and shard automatically; existing image-dependent exclusions SHALL remain the same as for the complete local lifecycle command.
 
-All checks SHALL use documented local entry points, repository-pinned tools and committed lockfiles against the matching candidate image of the commit, without rebuilding the application image. Each main-scenario and lifecycle check SHALL start after candidates are available, independently of backend lint, backend-group results and the other browser checks. Release version selection and publication SHALL require both main-scenario checks and all six lifecycle results in addition to existing prerequisites. A failed, cancelled, skipped, missing or timed-out required result SHALL prevent these operations. A browser failure SHALL NOT cancel unrelated checks, and diagnostics SHALL mask secrets.
+All checks SHALL use documented local entry points, repository-pinned tools and committed lockfiles against the matching candidate image of the commit, without rebuilding the application image. Each main-scenario and lifecycle check SHALL start after candidates are available, independently of backend lint, backend-group results and the other browser checks. Release version selection and publication SHALL require successful results from every configured main-scenario and lifecycle matrix entry in addition to existing prerequisites. A failed, cancelled, skipped, missing or timed-out result for a configured entry SHALL prevent these operations. A browser failure SHALL NOT cancel unrelated checks, and diagnostics SHALL mask secrets.
 
-The complete local lifecycle command SHALL continue to run every applicable probe when no group is selected. Explicit group selection SHALL preserve failure reporting, signal handling, cleanup and isolation guarantees. Invalid groups or a selected group with no collected cases SHALL fail rather than report a successful empty run.
+The complete local lifecycle command SHALL continue to run every applicable probe when no group is selected. Explicit group and shard selection SHALL preserve failure reporting, signal handling, cleanup and isolation guarantees. Invalid groups or shards, or a selected entry with no collected cases, SHALL fail rather than report a successful empty run.
 
 #### Scenario: Browser end-to-end verification fails on the release branch
 
@@ -400,7 +400,7 @@ The complete local lifecycle command SHALL continue to run every applicable prob
 #### Scenario: Backend lint fails while browser verification runs
 
 - **WHEN** backend lint fails
-- **THEN** the main browser checks and every lifecycle group continue and report their own results
+- **THEN** the main browser checks and every lifecycle check continue and report their own results
 
 #### Scenario: CI prepares the real-API browser check
 
@@ -415,22 +415,22 @@ The complete local lifecycle command SHALL continue to run every applicable prob
 #### Scenario: A lifecycle probe fails in CI
 
 - **WHEN** a lifecycle probe fails on either architecture
-- **THEN** that architecture and group's lifecycle check fails and release version selection cannot proceed
+- **THEN** that architecture and group or shard's lifecycle check fails and release version selection cannot proceed
 
 #### Scenario: Lifecycle groups cover the complete applicable suite
 
-- **WHEN** the three lifecycle group selections are combined under the same candidate-image environment
+- **WHEN** the lifecycle selections for amd64 or the sharded lifecycle selections for arm64 are combined under the same candidate-image environment
 - **THEN** their collected cases match the complete local lifecycle suite without omissions or duplicates
-- **AND** a newly added test or test file joins exactly one group automatically
+- **AND** a newly added test or test file joins exactly one entry automatically
 
 #### Scenario: Main scenarios finish before lifecycle verification
 
-- **WHEN** both main-scenario checks pass while one lifecycle group is still running
-- **THEN** publication remains blocked until every required lifecycle result passes
+- **WHEN** all configured main-scenario checks pass while one lifecycle entry is still running
+- **THEN** publication remains blocked until every configured lifecycle check passes
 
 #### Scenario: A required lifecycle result is unavailable
 
-- **WHEN** the main scenarios and other lifecycle groups pass but one required group is cancelled, skipped, missing or times out
+- **WHEN** the main scenarios and other lifecycle entries pass but a configured lifecycle check is cancelled, skipped, missing or times out
 - **THEN** version selection and publication remain blocked
 
 #### Scenario: A developer runs the complete lifecycle suite
@@ -440,8 +440,9 @@ The complete local lifecycle command SHALL continue to run every applicable prob
 
 #### Scenario: A lifecycle selection is invalid or empty
 
-- **WHEN** a developer selects an unknown group or a group collects no cases
+- **WHEN** a developer selects an unknown group, an invalid shard or an entry that collects no cases
 - **THEN** the command fails with a diagnostic instead of reporting successful verification
+
 ### Requirement: Release requires the security scans
 
 CI SHALL select a version, publish an image or create a release for a commit on `main` only after secret scanning, rule-based security scanning and static analysis (CodeQL) have passed for that commit. A scan that fails, is cancelled or times out SHALL stop the release. A running scan of a commit on `main` SHALL NOT be cancelled because a newer commit arrived or a scheduled scan started.
@@ -679,31 +680,27 @@ Release version selection and all subsequent publication SHALL require a success
 
 ### Requirement: Release CI tests both supported architectures natively
 
-Every automatic release-workflow run on a push to `main` and every manual release-workflow run on `develop` SHALL execute the same required test suites on native amd64 and arm64 runners. These suites SHALL include every backend group and shard, verification agent unit tests and Docker and Podman end-to-end tests, frontend unit and screen tests, browser UI tests, real-backend browser end-to-end tests and their unit and lifecycle checks, repository script tests, all filesystem test groups and the upgrade suite. Architecture-independent lint and security scans need not be duplicated. The review-hook suite and standalone browser lifecycle-interruption suite remain outside this requirement.
-
-Each test check SHALL identify its architecture and, where applicable, its group and shard. A failure on one architecture SHALL NOT cancel the other architecture or unrelated test checks. A supported suite SHALL NOT be skipped, allowed to fail or run through processor emulation to obtain an architecture's successful result. Manual runs SHALL NOT select a release version or publish release artifacts.
+Release CI SHALL run each supported Linux Desktop installation on its native architecture and Windows Desktop on native Windows x64. All other required suites MUST run on native amd64 and arm64, including every backend group and shard, agent and browser suites, frontend, repository scripts, filesystems and upgrades. Architecture-independent checks need no duplication. Review hooks and standalone lifecycle interruption checks remain local.
 
 #### Scenario: An automatic main run starts
 
-- **WHEN** a push to `main` starts release CI
-- **THEN** every required test suite runs on native amd64 and arm64 runners
-- **AND** its reported result identifies the architecture
+- **WHEN** a push to main starts release CI
+- **THEN** all required checks run and identify their architecture and applicable group or shard
 
 #### Scenario: A maintainer verifies develop
 
-- **WHEN** a maintainer starts release CI manually on `develop`
-- **THEN** the same required test suites run on both architectures, including real-backend browser end-to-end tests
-- **AND** the run selects no release version and publishes no release artifacts
+- **WHEN** a maintainer starts release CI manually on develop
+- **THEN** the same checks run, including transfer of the installer to the Windows job, without selecting a version or publishing release artifacts
 
 #### Scenario: One architecture fails
 
-- **WHEN** an arm64 test check fails while amd64 checks and other arm64 checks are running
-- **THEN** those checks continue and report their own outcomes
+- **WHEN** a required check fails
+- **THEN** independent checks continue and release remains blocked
 
 #### Scenario: An architecture's check is missing
 
-- **WHEN** the release workflow loses one required suite or shard for either architecture
-- **THEN** the repository's automated workflow checks fail without needing a hosted run
+- **WHEN** a configured required job, including any installed Desktop check, has no successful result for the commit
+- **THEN** version selection and publication remain blocked
 
 ### Requirement: Unavailable database images have explicit architecture exclusions
 
@@ -768,7 +765,7 @@ On each supported architecture, logical backup end-to-end tests SHALL restore th
 
 ### Requirement: Release application images are checked natively on both architectures
 
-Every CI and Release workflow run SHALL build and check the application image natively on amd64 and arm64, including manual runs on `develop`. Image checks SHALL not wait for unrelated lint results. Each built architecture SHALL receive the same smoke checks and image vulnerability scan before publication. A failure on either SHALL prevent release version selection and publication. A critical image vulnerability with an available fix SHALL fail the check; high vulnerabilities alone SHALL NOT fail it. Manual runs SHALL remain verification-only.
+Every CI and Release workflow run SHALL build the candidate application image once per architecture (`amd64` and `arm64`) in `build-docker-image` and run the native smoke, CLI and image vulnerability checks (`e2e-docker-image`) alongside all other image-consuming checks (`test-e2e-browser`, `test-e2e-browser-lifecycle`, `test-upgrade`, `test-filesystems`) from that same candidate artifact, including manual runs on `develop`. Image builds and checks SHALL not wait for unrelated lint results. Each built architecture SHALL receive the same smoke checks, registered-administrator CLI checks and image vulnerability scan before publication. A failure on either SHALL prevent release version selection and publication. A critical image vulnerability with an available fix SHALL fail the check; high vulnerabilities alone SHALL NOT fail it. Manual runs SHALL remain verification-only.
 
 #### Scenario: The ARM image fails its smoke checks
 
@@ -790,6 +787,17 @@ Every CI and Release workflow run SHALL build and check the application image na
 - **WHEN** the arm64 image starts but a bundled client cannot run
 - **THEN** the arm64 image check fails
 
+#### Scenario: Container CLI lists the administrator and rotates the password
+
+- **WHEN** the smoke check registers an initial administrator on the running container, lists administrators and sets a new password through the container CLI
+- **THEN** the administrator list contains that account's email
+- **AND** authentication succeeds with the new password and fails with the old password
+
+#### Scenario: Image checks and E2E suites share one native build per architecture
+
+- **WHEN** CI builds the candidate image for an architecture
+- **THEN** the smoke/vulnerability check and every Docker E2E suite for that architecture consume that same candidate artifact without rebuilding the image a second time
+
 #### Scenario: ARM has a fixable critical image vulnerability
 
 - **WHEN** the arm64 image scan finds a critical vulnerability with an available fix
@@ -806,7 +814,7 @@ CI SHALL run the same bounded local dependency check available to maintainers ag
 
 #### Scenario: A known dependency pin is invalid
 
-- **WHEN** a candidate has an unpinned third-party reference, conflicting known versions or a changed recorded client file
+- **WHEN** a candidate has an unpinned third-party action, an undeclared workflow tool or a missing required image digest
 - **THEN** the bounded dependency check fails and publication remains blocked
 
 #### Scenario: The required check does not succeed
@@ -884,16 +892,16 @@ The Neon Object Storage endpoint, region, bucket, access key and secret key SHAL
 
 ### Requirement: CI keeps backend test durations
 
-Every backend test check SHALL keep, as an artifact named by its architecture and its matrix group, including any shard suffix, the duration of each test it ran. The check SHALL keep it when its tests pass and when they fail. Keeping it SHALL NOT change which tests run or the check's result.
+Every Linux backend test check (`test-backend`) SHALL keep, as an artifact named by its architecture and its matrix group, including any shard suffix, the duration of each test it ran. The check SHALL keep it when its tests pass and when they fail. Keeping it SHALL NOT change which tests run or the check's result. Windows backend checks (`test-backend-windows`) need not upload duration artifacts because shard weight refreshes consume only Linux `arm64` durations.
 
 #### Scenario: A backend shard passes
 
-- **WHEN** a backend shard finishes its tests successfully on either architecture
+- **WHEN** a Linux backend shard finishes its tests successfully on either architecture
 - **THEN** the run holds an artifact for that architecture and shard with the duration of every top-level test and subtest it ran
 
 #### Scenario: A backend shard fails
 
-- **WHEN** a test fails in a backend shard
+- **WHEN** a test fails in a Linux backend shard
 - **THEN** the shard still keeps its artifact with the durations of the tests that finished
 - **AND** the shard reports the failure as before
 
@@ -932,3 +940,175 @@ When one k3s start of a `cnpg` package run exceeds its total startup limit, the 
 
 - **WHEN** every k3s start of a `cnpg` package run finishes within its limit
 - **THEN** every selected scenario runs as before, and cleanup keeps its current limit
+
+### Requirement: Release CI requires nine real S3 cycles
+
+Every release workflow run SHALL require the exact passing provider package and child test for each ordinary cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and each AWS S3 bucket (versioned and plain). It SHALL require separate protection results for MinIO, B2, R2 and versioned AWS S3. The storage-providers group SHALL run these checks uncached with race detection on native amd64 and arm64.
+
+#### Scenario: An individual result is missing
+
+- **WHEN** a required child is absent, skipped, failed or belongs to the wrong package on either architecture
+- **THEN** the group fails and blocks version selection and all publication even if every parent passed
+
+#### Scenario: The test process fails
+
+- **WHEN** all required children pass but the process exits unsuccessfully
+- **THEN** publication stays blocked
+
+#### Scenario: Release CI runs manually
+
+- **WHEN** a maintainer runs the workflow on develop
+- **THEN** both architectures require the same results as a push to main without publishing
+
+### Requirement: Release cloud settings stay in the storage test step
+
+Release CI SHALL supply dedicated repository secrets for all seven clouds, including GCS with its five `TEST_GCS_S3_*` settings and separate restricted B2 settings, and set `TEST_IS_CLOUD_S3_REQUIRED=true` only in the storage provider test step. Credentials SHALL stay out of pull requests, preparation, other groups, builds, publication, logs, caches, outputs and artifacts.
+
+#### Scenario: The storage group starts
+
+- **WHEN** the runner prepares its required tests and executes the group
+- **THEN** only the test step receives storage credentials and the shared required flag
+- **AND** the separate Neon database credentials remain limited to the logical group
+
+#### Scenario: A cloud setting is missing or unusable
+
+- **WHEN** any required setting is absent, a bucket remains unreachable or a required operation is refused outside the expected policy denials
+- **THEN** the group fails naming the variable or operation without skipping the target or using another service's credentials
+
+### Requirement: Release CI also requires restricted B2 deletion
+
+The storage-providers group SHALL require a distinct passing restricted B2 lifecycle result alongside the nine base cycles, the GCS cycle and four protection checks. All fifteen results SHALL meet the same package, child, uncached race, architecture and exit status requirements.
+
+#### Scenario: Only the original B2 checks pass
+
+- **WHEN** restricted B2 is missing, skipped, failed or reported by the wrong package on either native architecture
+- **THEN** release verification fails even if the ordinary B2 and COMPLIANCE checks pass
+
+### Requirement: Release CI requires a live Google Cloud Storage cycle
+
+Every release run on main and every manual verification on develop SHALL require the exact storage provider package and passing GCS lifecycle child on both native amd64 and arm64. The storage provider group SHALL run it uncached with race detection and require a successful test process. Manual verification SHALL remain unpublished.
+
+#### Scenario: Parent success masks a missing GCS result
+
+- **WHEN** either architecture reports a skipped, missing or failed GCS child, a pass in the wrong package, or an unsuccessful process exit
+- **THEN** the group fails even if the parent and all other required checks pass
+- **AND** version selection and all publication remain blocked
+
+### Requirement: Check the Windows installer before release
+
+After the Ubuntu build succeeds, release CI MUST run the Windows check independently of Linux installation checks. On a disposable Namespace Windows x64 runner, it MUST install the latest published Windows release, upgrade it while running to the candidate installer from that build, remove and reinstall the candidate, and verify installed CLI commands, retained profile data, S3 backup preservation and clean second-user recovery. An empty, excluded or mismatched run MUST fail.
+
+#### Scenario: The build or Debian test fails
+
+- **WHEN** the Ubuntu build or Debian 12 x64 check fails or is skipped
+- **THEN** release remains blocked
+- **AND** if the build succeeded, Windows and the other Linux checks still run
+- **AND** if the build failed or was skipped, the installer checks cannot start
+
+#### Scenario: Supplied installer is stale
+
+- **WHEN** the candidate Windows installer was built from a different commit than the one CI is checking, or the baseline release installer does not match the latest published release tag
+- **THEN** the Windows check fails without substituting a new build and release stays blocked
+
+### Requirement: Require the complete Linux package matrix
+
+Release CI MUST provide the latest published GitHub Release package paired with the current run's strictly higher-versioned candidate package per supported format and architecture to all matching systems. Both triggers MUST require a distinct successful full recovery and installed CLI check for each of the 21 supported combinations. Each result MUST identify the revision, distribution, release, architecture, format, package versions, duration and outcome without exposing secrets.
+
+#### Scenario: Check coverage before release
+
+- **WHEN** a required combination is missing, duplicated in place of another, skipped, cancelled, timed out or unsuccessful
+- **THEN** the verification fails and version selection and publication stay blocked
+- **AND** an independent installation failure does not cancel other systems
+
+#### Scenario: A package is unavailable
+
+- **WHEN** the current run cannot supply both the latest published release package and the candidate package for a required system
+- **THEN** the affected check fails without a replacement build
+
+### Requirement: Release CI runs applicable Windows x64 backend groups on windows-2025 with WSL2 Docker Engine
+
+Release CI SHALL run applicable container-backed `windows/amd64` backend groups (`other` shards, `logical`, and `storage-providers`) in parallel with `fail-fast: false` on `windows-2025` using a disposable WSL2 Linux Docker Engine on loopback `127.0.0.1:2375`. Each leg SHALL run `testplatform` preflight, prepare pinned Windows database clients, run `mise run test-group` with `-race` and `REQUIRED_TESTS`, and gate release version selection.
+
+#### Scenario: Windows backend groups cover applicable Windows backend tests once
+
+- **WHEN** the `windows/amd64` backend CI groups (`other` shards, `logical`, and `storage-providers`) are combined
+- **THEN** every backend package and test applicable to `windows/amd64` runs once without duplicating or silently dropping tests
+- **AND** Linux-only groups (`physical`, `patroni`, `cnpg`, `physical-api`, `agent-e2e`, `upgrade`) are not scheduled on Windows
+
+#### Scenario: One Windows backend group fails
+
+- **WHEN** a test or data race fails in one Windows backend shard or group
+- **THEN** the remaining Windows and Linux checks continue to completion
+- **AND** release version selection and publication remain blocked
+
+### Requirement: Windows backend CI preserves Neon and Cloud S3 secret exposure boundaries
+
+On Windows backend CI, `TEST_NEON_DATABASE_URL` and `TEST_IS_NEON_REQUIRED` SHALL be exposed only to the Go test step of the `logical` group, and Cloud S3 secrets and `TEST_IS_CLOUD_S3_REQUIRED` SHALL be exposed only to the Go test step of the `storage-providers` group, with the same `REQUIRED_TESTS` assertions as Linux and no exposure to earlier steps, other groups, outputs, or artifacts.
+
+#### Scenario: Workflow inspection confirms Windows secret scoping
+
+- **WHEN** automated CI tests inspect `.github/workflows/ci-release.yml` for `test-backend-windows`
+- **THEN** Neon secrets appear only in the Go test step conditioned on `matrix.group == 'logical'`
+- **AND** Cloud S3 secrets appear only in the Go test step conditioned on `matrix.group == 'storage-providers'`
+- **AND** `other` shards receive neither Neon nor Cloud S3 secrets
+
+### Requirement: Release CI runs native Desktop Electron tests on all three target platforms
+
+Release CI SHALL independently test the unpacked applications on native Linux x64, Linux arm64 and Windows x64. Every platform MUST pass before release version selection and publication.
+
+#### Scenario: All three platforms run from one Desktop build
+
+- **WHEN** release CI completes `build-desktop` for a commit
+- **THEN** `build-desktop` publishes separate unpacked build artifacts for `linux-x64`, `linux-arm64`, and `win32-x64`
+- **AND** each native Desktop check downloads only its matching artifact, validates its platform and commit via `DATABASUS_DESKTOP_APP`, and runs both `desktop` and `desktop-offline` through `mise run test-group desktop`
+
+#### Scenario: One native Desktop platform fails
+
+- **WHEN** one native Desktop leg fails while the other platforms are still running
+- **THEN** the remaining legs continue to completion and report their own results
+- **AND** release version selection and publication remain blocked
+
+#### Scenario: Windows native Desktop check runs in an interactive non-elevated session
+
+- **WHEN** `test-desktop-app-windows` starts on a Namespace Windows Server 2022 runner
+- **THEN** it runs `mise run test-group desktop` in an interactive Explorer session under a temporary non-elevated local user without WSL2 or Docker
+- **AND** cleanup removes the temporary scheduled task, local account, profile, and temporary files after completion or failure
+
+### Requirement: Release CI verifies the Ubuntu GNOME graphical session before release
+
+The Ubuntu 24.04 GNOME session check SHALL run independently of other Desktop checks and require an explicit successful result before release.
+
+#### Scenario: GNOME session check consumes the built Debian package
+
+- **WHEN** release CI completes `build-desktop` for a commit
+- **THEN** `test-desktop-session-gnome` starts on a native Linux `amd64` runner with KVM, downloads the `deb-amd64` package artifact and runs `desktop-session-gnome` through the shared test runner without rebuilding Desktop
+
+#### Scenario: GNOME session check fails or is unavailable
+
+- **WHEN** `test-desktop-session-gnome` fails, times out, is cancelled, is skipped or finishes without reporting the session completion result
+- **THEN** other Desktop and backend checks continue to completion
+- **AND** release version selection and publication remain blocked
+
+#### Scenario: Manual verification run on develop
+
+- **WHEN** a maintainer runs release CI manually on `develop`
+- **THEN** `test-desktop-session-gnome` runs with the same package artifact and assertions without selecting a release version or publishing release artifacts
+
+### Requirement: Publish the six tested Desktop installers
+
+Before testing, CI SHALL calculate a candidate version with read-only repository access. The candidate MUST upgrade the previous complete release. The GitHub Release MUST contain exactly the tested Windows x64 installer, Linux DEB and RPM for both architectures and Pacman for x64. CI SHALL use the same files for installation checks and publication.
+
+#### Scenario: Checks pass for a release on main
+
+- **WHEN** all required checks pass and the version and revision still match the tested build
+- **THEN** CI verifies each installer's SHA-256 against the build and attaches all six to the release without rebuilding
+
+#### Scenario: The candidate is no longer valid
+
+- **WHEN** the version or revision changes, the tag already exists, or an installer is missing or has a different digest
+- **THEN** CI stops before creating the GitHub Release
+
+#### Scenario: Verification without publication
+
+- **WHEN** a run is manual, the commit carries `[skip-release]`, or no version bump applies
+- **THEN** CI tests an upgrade with a higher test version and publishes nothing

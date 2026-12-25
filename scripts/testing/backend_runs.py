@@ -17,7 +17,7 @@ def get_go_arguments(run: BackendRun, group: str) -> list[str]:
     if os.environ.get("CI"):
         arguments.append("-race")
     if group and os.environ.get("CI"):
-        packages, parallel = 8, 2
+        packages, parallel = (2, 2) if os.name == "nt" else (8, 2)
         if group == "storage-providers":
             packages, parallel = 1, 1
         elif group.startswith("cnpg"):
@@ -25,6 +25,10 @@ def get_go_arguments(run: BackendRun, group: str) -> list[str]:
         elif group == "physical" or group.startswith("physical-"):
             # Each package runs PostgreSQL containers alongside its race-instrumented test binary.
             packages = 2
+        elif group.startswith("other-"):
+            # Other shards mix container-heavy engine and server packages; cap package fan-out to
+            # avoid saturating CI runners under -race.
+            packages = min(packages, 4)
         arguments.extend(
             [f"-p={packages}", f"-parallel={parallel}", "-failfast", "-timeout", "35m"]
         )

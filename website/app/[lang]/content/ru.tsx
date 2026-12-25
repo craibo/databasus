@@ -251,7 +251,7 @@ export default function Index() {
                 name: "Насколько распространен Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.",
+                  text: "У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub. Databasus входит в список инструментов резервного копирования в официальной вики PostgreSQL и в каталог CNCF Landscape.",
                 },
               },
               {
@@ -334,7 +334,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    Развернуть через Docker
+                    Скачать
                   </a>
 
                   <a
@@ -1287,30 +1287,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">Начало работы</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  Как установить?
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[600px] mx-auto">
-                  Databasus поддерживает разные способы установки. Все варианты
-                  предельно просты даже для тех, у кого нет опыта в
-                  администрировании или DevOps. Поддерживаются и локальные, и
-                  облачные базы данных.
-                </p>
-              </div>
-
-              <InstallationComponent lang="ru" />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent lang="ru" />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -1428,6 +1405,28 @@ export default function Index() {
                 answer={
                   <>
                     У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.
+                    <br />
+                    <br />
+                    Databasus входит в список инструментов резервного
+                    копирования в{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      официальной вики PostgreSQL
+                    </a>{" "}
+                    и в каталог{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     Он принят в open source программы Anthropic и OpenAI как

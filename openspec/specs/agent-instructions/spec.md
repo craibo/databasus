@@ -13,7 +13,7 @@ Agent instructions are the git-tracked `AGENTS.md` files at the repository root 
 - descriptions of how code, hooks and tools work: the internal steps of commands, hook trigger conditions, constant values, limits, models;
 - retellings of another document's sections.
 
-The root `AGENTS.md` SHALL name the place for each of these kinds of information: code and its comments, the API contract, `docs/` including the reasons behind architectural choices in `docs/architecture.md`, a program's README, the hook docstring and prompts, the OpenSpec specs. The repository SHALL keep no separate decision records: the reason for an architectural choice is written in `docs/architecture.md` next to the rule it explains. An instruction MAY link to a file as an example or a source of values, when the link itself does not change with the file's contents. An instruction MAY hold:
+The root `AGENTS.md` SHALL name the place for each of these kinds of information: code and its comments, the API contract, `docs/` including the reasons behind architectural choices in `docs/architecture.md`, a program's README, the OpenCode review plugin (`.opencode/plugins/review-gate/`) and its prompts, and the OpenSpec specs. The repository SHALL keep no separate decision records: the reason for an architectural choice is written in `docs/architecture.md` next to the rule it explains. An instruction MAY link to a file as an example or a source of values, when the link itself does not change with the file's contents. An instruction MAY hold:
 
 - a table of documents with the topic of each;
 - a table of commands the agent runs with the purpose of each, without its internal steps;
@@ -28,13 +28,13 @@ The root `AGENTS.md` SHALL name the place for each of these kinds of information
 - **WHEN** a change adds a section to `website/AGENTS.md`
 - **THEN** the `website/AGENTS.md` line in the root `AGENTS.md` does not change, because it names the doc's topic rather than its sections
 
-#### Scenario: A review hook changes
-- **WHEN** a review hook changes its trigger, model, effort or reviewer prompt
-- **THEN** the hook script, its prompt or its spec changes, and the root `AGENTS.md` does not
+#### Scenario: A review gate changes
+- **WHEN** a review gate changes its trigger, model, variant or reviewer prompt
+- **THEN** the review-gate plugin, its prompt or its spec changes, and the root `AGENTS.md` does not
 
 #### Scenario: What the agent does with a finding category changes
 - **WHEN** what the agent does with a full review finding category changes, for example it stops blocking the turn
-- **THEN** the "Review hooks" section of the root `AGENTS.md` changes, because that is a rule of agent behavior
+- **THEN** the review-gate plugin's synthetic block instructions and OpenSpec guidance change, while the root `AGENTS.md` stays concise
 
 #### Scenario: A new rule of agent behavior appears
 - **WHEN** the team introduces a rule that changes how the agent writes code or answers
@@ -45,15 +45,19 @@ The root `AGENTS.md` SHALL name the place for each of these kinds of information
 - **THEN** the reason is written in `docs/architecture.md` next to the rule it explains, and no separate decision record is created
 
 ### Requirement: The diff reviewer checks edits to agent instructions
-The diff reviewer SHALL check every edit to agent instructions against the requirement "What belongs in agent instructions". When an edit adds an inventory of what exists, a statement about the current state of code, a description of how something works or a retelling of another document, the reviewer SHALL reject the turn and name the place to move that information to. An edit that adds or changes a rule of agent behavior MUST NOT be rejected under this criterion.
+Each edit SHALL be checked once against “What belongs in agent instructions”. The full documentation reviewer owns instruction edits in the completed implementation under review. The quick diff reviewer owns unfinished and unrelated edits in the request. The owner SHALL reject inventories, descriptions of current code or internal mechanisms and retellings of other documents, naming where the information belongs. A rule changing agent behavior MUST NOT be rejected on this basis.
 
 #### Scenario: An edit adds an inventory
-- **WHEN** the agent adds "the backend currently has features X and Y" to a module doc
-- **THEN** the diff reviewer rejects the turn and says that the state of the code is visible in the code
+- **WHEN** an unfinished change lists current backend features in a module instruction file
+- **THEN** the quick diff reviewer rejects the inventory and points to the code
 
 #### Scenario: An edit adds a rule
-- **WHEN** the agent adds a rule that changes agent behavior to `AGENTS.md`
-- **THEN** the diff reviewer does not reject the turn under the instruction content criterion
+- **WHEN** an edit to agent instructions adds a rule that changes agent behavior
+- **THEN** the assigned reviewer accepts it under the instruction content criterion
+
+#### Scenario: A completed change contains an inventory
+- **WHEN** a completed implementation includes an earlier instruction edit listing current backend features
+- **THEN** full documentation review reports a `docs` finding pointing to the code and the quick diff reviewer skips that edit
 
 ### Requirement: Shared documentation explains lasting concepts and reader procedures
 

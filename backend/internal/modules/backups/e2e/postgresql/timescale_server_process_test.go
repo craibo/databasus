@@ -18,6 +18,7 @@ import (
 
 	"databasus-backend/internal/app"
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/shutdown"
@@ -27,9 +28,10 @@ import (
 const timescaleServerConfigArgument = "--timescale-server-config="
 
 type timescaleServerConfig struct {
-	Config       config.Config
-	Address      string
-	BlockedFiles []string
+	Config            config.Config
+	Address           string
+	BlockedFiles      []string
+	BlockedMarkerPath string
 }
 
 func TestTimescaleShutdownServer(t *testing.T) {
@@ -51,11 +53,27 @@ func TestTimescaleShutdownServer(t *testing.T) {
 
 	environment, err := app.NewEnvironment(t.Context(), serverConfig.Config, clock.NewSystem())
 	require.NoError(t, err)
+
+	if environment.ClientToolsDir == "" {
+		if workingDir, wdErr := os.Getwd(); wdErr == nil {
+			if root, rootErr := clienttools.FindBundleRoot(workingDir); rootErr == nil {
+				environment.ClientToolsDir = root
+			}
+		}
+	}
+
 	if len(serverConfig.BlockedFiles) > 0 {
 		delay := apptest.NewReadDelay()
 		delay.Hold(serverConfig.BlockedFiles[0], 0)
 		environment.WrapBackupStorage = delay.Wrap
+		if serverConfig.BlockedMarkerPath != "" {
+			go func() {
+				<-delay.GetBlocked()
+				_ = os.WriteFile(serverConfig.BlockedMarkerPath, []byte("blocked"), 0o600)
+			}()
+		}
 	}
+
 	application, err := app.New(t.Context(), environment)
 	require.NoError(t, err)
 
@@ -66,11 +84,12 @@ func TestTimescaleShutdownServer(t *testing.T) {
 }
 
 type timescaleServerProcess struct {
-	command    *exec.Cmd
-	URL        string
-	outputPath string
-	done       chan struct{}
-	err        error
+	command           *exec.Cmd
+	URL               string
+	outputPath        string
+	blockedMarkerPath string
+	done              chan struct{}
+	err               error
 }
 
 func startTimescaleServer(t *testing.T, serverConfig config.Config, blockedFiles ...string) *timescaleServerProcess {
@@ -80,11 +99,20 @@ func startTimescaleServer(t *testing.T, serverConfig config.Config, blockedFiles
 	address := listener.Addr().String()
 	require.NoError(t, listener.Close())
 
-	encodedConfig, err := json.Marshal(
-		timescaleServerConfig{Config: serverConfig, Address: address, BlockedFiles: blockedFiles},
-	)
+	tempDir := t.TempDir()
+	blockedMarkerPath := ""
+	if len(blockedFiles) > 0 {
+		blockedMarkerPath = filepath.Join(tempDir, "blocked.marker")
+	}
+
+	encodedConfig, err := json.Marshal(timescaleServerConfig{
+		Config:            serverConfig,
+		Address:           address,
+		BlockedFiles:      blockedFiles,
+		BlockedMarkerPath: blockedMarkerPath,
+	})
 	require.NoError(t, err)
-	configPath := filepath.Join(t.TempDir(), "server.json")
+	configPath := filepath.Join(tempDir, "server.json")
 	require.NoError(t, os.WriteFile(configPath, encodedConfig, 0o600))
 
 	executable, err := os.Executable()
@@ -107,11 +135,12 @@ func startTimescaleServer(t *testing.T, serverConfig config.Config, blockedFiles
 	command.Stderr = output
 
 	process := &timescaleServerProcess{
-		command:    command,
-		URL:        "http://" + address,
-		outputPath: outputPath,
-		done:       make(chan struct{}),
-		err:        nil,
+		command:           command,
+		URL:               "http://" + address,
+		outputPath:        outputPath,
+		blockedMarkerPath: blockedMarkerPath,
+		done:              make(chan struct{}),
+		err:               nil,
 	}
 
 	require.NoError(t, command.Start())

@@ -251,7 +251,7 @@ export default function Index() {
                 name: "Qual é o nível de adoção do Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "O Databasus tem mais de 2,6 milhões de downloads no Docker e 9,2 mil estrelas no GitHub. Para comparação, o pgBackRest fica em torno de 4,5 mil estrelas, o WAL-G em 4,3 mil e o Barman em cerca de 3,3 mil, o que faz do Databasus a ferramenta de backup de bases de dados mais popular do GitHub.",
+                  text: "O Databasus tem mais de 2,6 milhões de downloads no Docker e 9,2 mil estrelas no GitHub. Para comparação, o pgBackRest fica em torno de 4,5 mil estrelas, o WAL-G em 4,3 mil e o Barman em cerca de 3,3 mil, o que faz do Databasus a ferramenta de backup de bases de dados mais popular do GitHub. O Databasus aparece como ferramenta de backup na wiki oficial do PostgreSQL e no catálogo CNCF Landscape.",
                 },
               },
               {
@@ -334,7 +334,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    Hospede você mesmo via Docker
+                    Baixar
                   </a>
 
                   <a
@@ -1299,30 +1299,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">Comece agora</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  Como instalar?
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  O Databasus suporta várias formas de instalação, tanto local
-                  quanto na nuvem. Todas são extremamente simples e fáceis de
-                  usar, mesmo para quem não tem experiência em administração de
-                  sistemas ou DevOps
-                </p>
-              </div>
-
-              <InstallationComponent lang="pt" />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent lang="pt" />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -1442,6 +1419,27 @@ export default function Index() {
                 answer={
                   <>
                     O Databasus tem mais de 2,6 milhões de downloads no Docker e 9,2 mil estrelas no GitHub. Para comparação, o pgBackRest fica em torno de 4,5 mil estrelas, o WAL-G em 4,3 mil e o Barman em cerca de 3,3 mil, o que faz do Databasus a ferramenta de backup de bases de dados mais popular do GitHub.
+                    <br />
+                    <br />
+                    O Databasus aparece como ferramenta de backup na{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      wiki oficial do PostgreSQL
+                    </a>{" "}
+                    e no catálogo{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     Ele foi aceito nos programas de código aberto da Anthropic e
