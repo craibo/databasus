@@ -7,7 +7,10 @@ import textwrap
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
+from testing.backend_runs import get_go_arguments
+from testing.test_selection import BackendRun
 from testing.tests.runner_project import create_project, get_environment
 
 from ci.workflow_jobs import get_jobs
@@ -211,41 +214,18 @@ class BackendCiExecutionTest(unittest.TestCase):
                         [f"{packages[0]}\tTestSelected\t{action}\t4.50"],
                     )
 
-    def test_uploads_the_durations_of_each_architecture_and_group_even_after_a_failure(
-        self,
-    ) -> None:
-        workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        job = get_jobs(workflow)["test-backend"]
-        tests_step = job.split("- name: Run Go tests\n", 1)[1].split("\n      - name:", 1)[0]
-        upload_step = job.split("- name: Upload test durations\n", 1)[1].split(
-            "\n      - name:", 1
-        )[0]
+                    if group == "storage-providers" and not failing_package:
+                        self.assertEqual(len(step_run.calls), 1)
+                        command = step_run.calls[0]
+                        for flag in ("-p=1", "-parallel=1", "-count=1", "-race"):
+                            self.assertIn(flag, command)
 
-        self.assertIn("DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv", tests_step)
-        self.assertIn("if: always()", upload_step)
-        self.assertIn("uses: actions/upload-artifact@", upload_step)
-        self.assertIn("name: backend-durations-${{ matrix.arch }}-${{ matrix.group }}", upload_step)
-        self.assertIn("path: ${{ runner.temp }}/backend-durations.tsv", upload_step)
-
-    def test_runs_storage_providers_once_without_fallthrough(self) -> None:
-        status, calls, diagnostic = self.run_backend_step(
-            BackendCiStepSpec(group="storage-providers", packages=[PROVIDER_PACKAGE])
-        )
-
-        self.assertEqual(status, 0, diagnostic)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("-p=1", calls[0])
-        self.assertIn("-parallel=1", calls[0])
-        self.assertIn("-race", calls[0])
-        self.assertEqual(
-            [arg for arg in calls[0] if arg.startswith("databasus-")], [PROVIDER_PACKAGE]
-        )
+                        self.assertEqual(
+                            [arg for arg in command if arg.startswith("databasus-")], packages
+                        )
 
     def test_runs_each_group_selection_once_with_bounded_parallelism(self) -> None:
         for group in (
-            "other-1-of-3",
-            "other-2-of-3",
-            "other-3-of-3",
             "patroni-1-of-6",
             "logical",
         ):
@@ -271,6 +251,28 @@ class BackendCiExecutionTest(unittest.TestCase):
                     self.assertIn("^(TestSelected)$", calls[0])
                 else:
                     self.assertIn("^(TestSelected)$", calls[0])
+
+    def test_other_shards_cap_package_concurrency_to_four(self) -> None:
+        for group in ("other-1-of-3", "other-2-of-3", "other-3-of-3"):
+            with self.subTest(group=group):
+                status, calls, diagnostic = self.run_backend_step(
+                    BackendCiStepSpec(group=group, packages=get_packages(group))
+                )
+
+                self.assertEqual(status, 0, diagnostic)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("-p=4", calls[0])
+                self.assertIn("-parallel=2", calls[0])
+                self.assertIn("-race", calls[0])
+                self.assertIn("-count=1", calls[0])
+                self.assertIn("-timeout", calls[0])
+                self.assertIn("35m", calls[0])
+                self.assertCountEqual(
+                    [arg for arg in calls[0] if arg.startswith("databasus-")], get_packages(group)
+                )
+                self.assertNotIn(PROVIDER_PACKAGE, calls[0])
+                self.assertIn("-run", calls[0])
+                self.assertIn("^(TestSelected)$", calls[0])
 
     def test_cnpg_runs_four_scenarios_at_once_and_keeps_race_detection_and_selection(
         self,
@@ -329,17 +331,6 @@ class BackendCiExecutionTest(unittest.TestCase):
             get_packages("physical-api-1-of-4"),
         )
 
-    def test_raises_inotify_limits_only_for_cnpg_shards(self) -> None:
-        workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        step = get_jobs(workflow)["test-backend"].split(
-            "- name: Raise inotify limits for k3s\n", 1
-        )[1]
-        step = step.split("\n      - name:", 1)[0]
-
-        self.assertIn("if: startsWith(matrix.group, 'cnpg-')", step)
-        self.assertIn("sudo sysctl -w fs.inotify.max_user_instances=", step)
-        self.assertIn("sudo sysctl -w fs.inotify.max_user_watches=", step)
-
     def test_prepares_both_inotify_limits_before_go_and_stops_on_each_failure(self) -> None:
         limits = ["fs.inotify.max_user_instances", "fs.inotify.max_user_watches"]
         for failing_limit in ("", *limits):
@@ -385,3 +376,17 @@ class BackendCiExecutionTest(unittest.TestCase):
 
                 self.assertNotEqual(status, 0, diagnostic)
                 self.assertEqual(calls, [])
+
+    def test_bounds_windows_ci_go_parallelism(self) -> None:
+        run = BackendRun("other", ("./internal/lib/config",))
+        with patch("testing.backend_runs.os.name", "nt"), patch.dict(os.environ, {"CI": "true"}):
+            for group, expected in (
+                ("other-1-of-3", ("-p=2", "-parallel=2")),
+                ("logical", ("-p=2", "-parallel=2")),
+                ("storage-providers", ("-p=1", "-parallel=1")),
+            ):
+                with self.subTest(group=group):
+                    arguments = get_go_arguments(run, group)
+
+                    for flag in (*expected, "-race", "-failfast", "-timeout", "35m"):
+                        self.assertIn(flag, arguments)

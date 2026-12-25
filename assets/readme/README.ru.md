@@ -40,7 +40,33 @@
   <p style="margin-top: 20px; margin-bottom: 20px; font-size: 1.2em;">
     <a href="https://databasus.com/ru/" target="_blank"><strong>🌐 Сайт Databasus</strong></a>
   </p>
-  
+
+  <table align="center">
+    <tr>
+      <th align="center">Для серверов</th>
+      <th align="center">Для компьютеров</th>
+    </tr>
+    <tr>
+      <td align="center">
+        <a href="#вариант-1-скрипт-установки-рекомендуется-только-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#вариант-2-обычный-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#вариант-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#вариант-4-kubernetes-через-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      </td>
+      <td align="center">
+        <a href="https://databasus.com/ru/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=fedora#desktop-download"><img src="../../website/public/images/installation/fedora.svg" alt="Fedora" title="Fedora" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=arch#desktop-download"><img src="../../website/public/images/installation/arch.svg" alt="Arch Linux" title="Arch Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=rocky#desktop-download"><img src="../../website/public/images/installation/rocky.svg" alt="Rocky Linux" title="Rocky Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=alma#desktop-download"><img src="../../website/public/images/installation/alma.svg" alt="AlmaLinux" title="AlmaLinux" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=centos#desktop-download"><img src="../../website/public/images/installation/centos.svg" alt="CentOS" title="CentOS" width="30" height="30"/></a>
+        <a href="https://databasus.com/ru/installation/?os=opensuse#desktop-download"><img src="../../website/public/images/installation/opensuse.svg" alt="openSUSE" title="openSUSE" width="30" height="30"/></a>
+      </td>
+    </tr>
+  </table>
+
   <img src="../dashboard-dark.svg" alt="Databasus Dark Dashboard" width="800" style="margin-bottom: 10px;"/>
 
   <img src="../dashboard.svg" alt="Databasus Dashboard" width="800"/>
@@ -335,7 +361,9 @@ Databasus устроен так, чтобы его можно было восс�
 
 Указывайте срок только для бакета с включенным Object Lock без срока по умолчанию. Databasus проверяет необратимую защиту COMPLIANCE каждой версии с начала загрузки. Если оставить поле пустым, действуют правила бакета. Databasus проверит защиту при удалении. Перед сменой правил приостановите загрузки и проверки подключения и дождитесь завершения записи. Между проверкой и записью явный срок может перекрыть новое правило.
 
-Разрешите читать настройки и версии, читать и задавать срок защиты. Для очистки нужны права на просмотр списка версий, удаление и проверку Legal Hold. Если вы задали минимальный срок защиты и Databasus не смог выяснить, сохранил ли S3 объект, запись завершится ошибкой, а задача очистки останется в очереди. Если поле срока пустое, при потере ответа Databasus может повторить попытку и успешно завершить загрузку. При потере ответа, блокировке или риске удалить замененный файл тестовые файлы могут остаться. Удалите их после окончания защиты.
+Разрешите читать настройки Object Lock, сроки защиты и статус Legal Hold, задавать сроки, просматривать список версий, читать и удалять их. Если при загрузке вы не указали минимальный срок, Databasus может удалить запись из каталога, даже когда S3 запрещает или не поддерживает чтение этих правил. Из-за скрытой блокировки часть файлов может остаться в бакете, а возможность восстановить бекап будет потеряна навсегда.
+
+Если вы задали минимальный срок защиты и Databasus не смог выяснить, сохранил ли S3 объект, запись завершится ошибкой, а задача очистки останется в очереди. Если поле срока пустое, при потере ответа Databasus может повторить попытку и успешно завершить загрузку. При потере ответа, блокировке или риске удалить замененный файл тестовые файлы могут остаться. Удалите их после окончания защиты.
 
 Перед обновлением сверьте адрес хранилища для всех файлов и задач очистки. Прежние адреса восстановить нельзя. Если бакет менялся, можно безвозвратно удалить одноименные версии в другом бакете. При миграции Databasus запишет текущий адрес для существующих файлов и задач удаления без истории адресов.
 
@@ -348,3 +376,6 @@ Databasus устроен так, чтобы его можно было восс�
 ## 💬 Сообщество
 
 Вступайте в наше большое сообщество разработчиков, DBA и DevOps-инженеров. Общаемся в Telegram [@databasus_community](https://t.me/databasus_community) и в [Discord](https://databasus.com/discord).
+
+- [Databasus в официальной вики PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus в каталоге CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

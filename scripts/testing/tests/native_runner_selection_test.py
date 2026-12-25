@@ -9,9 +9,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ci.ci_selection import native_platform
+
 from testing import test_selection
 from testing.test_selection import ROOT
 from testing.tests.runner_project import (
+    create_desktop_app,
     create_project,
     exclude_suites,
     get_environment,
@@ -195,30 +198,94 @@ func TestFailure(t *testing.T){
     def test_ci_requires_a_passing_child_even_when_the_parent_passes(self) -> None:
         source = self.package / "sum_test.go"
         source.write_text("""package arithmetic
-import "testing"
-func TestSum(t *testing.T){
-    t.Run("adds",func(t *testing.T){})
-    t.Run("offline",func(t *testing.T){t.Skip("service unavailable")})
+import ("os"; "testing")
+
+func TestMain(m *testing.M) {
+    status := m.Run()
+    if status == 0 && os.Getenv("CHILD_MODE") == "exit" {
+        os.Exit(1)
+    }
+
+    os.Exit(status)
+}
+
+func TestSum(t *testing.T) {
+    mode := os.Getenv("CHILD_MODE")
+    t.Run("peer", func(t *testing.T){
+        if mode == "skip-peer" {
+            t.Skip("service unavailable")
+        }
+    })
+
+    if mode == "missing" || mode == "wrong-package" {
+        return
+    }
+
+    t.Run("adds", func(t *testing.T){
+        switch mode {
+        case "skip":
+            t.Skip("service unavailable")
+        case "fail":
+            t.Fatal("failed child")
+        }
+    })
+}
+""")
+        other = self.backend / "neighbor"
+        other.mkdir()
+        (other / "sum_test.go").write_text("""
+package neighbor
+import ("os"; "testing")
+
+func TestSum(t *testing.T) {
+    if os.Getenv("CHILD_MODE") == "wrong-package" {
+        t.Run("adds", func(t *testing.T){})
+    }
 }
 """)
         self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
-        for test, can_prepare, can_pass in (
-            ("TestUnknown/adds", False, False),
-            ("TestSum/old", True, False),
-            ("TestSum/offline", True, False),
-            ("TestSum/adds", True, True),
-        ):
-            with self.subTest(test=test):
-                self.environment["REQUIRED_TESTS"] = "./arithmetic:" + test
-                prepared = self.invoke("--prepare-job", "other")
-                self.assertEqual(prepared.returncode == 0, can_prepare, prepared.stderr)
-                if not can_prepare:
-                    self.assertIn("missing or excluded", prepared.stderr)
+        self.environment["REQUIRED_TESTS"] = "./arithmetic:TestUnknown/adds"
+        prepared = self.invoke("--prepare-job", "other")
+        self.assertNotEqual(prepared.returncode, 0)
+        self.assertIn("missing or excluded", prepared.stderr)
+
+        self.environment["REQUIRED_TESTS"] = "./arithmetic:TestSum/peer ./arithmetic:TestSum/adds"
+        prepared = self.invoke("--prepare-job", "other")
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        durations = self.root / "durations.tsv"
+        self.environment["DURATIONS_FILE"] = str(durations)
+        diagnostic = "required CI check did not pass: databasus-backend/arithmetic TestSum/"
+
+        for mode in ("missing", "wrong-package", "skip", "skip-peer", "fail", "exit", "pass"):
+            with self.subTest(mode=mode):
+                self.environment["CHILD_MODE"] = mode
+
+                completed = self.invoke("--group", "other")
+                records = durations.read_text()
+
+                self.assertEqual(completed.returncode == 0, mode == "pass", completed.stderr)
+
+                if mode == "skip-peer":
+                    self.assertIn("arithmetic\tTestSum/peer\tskip\t", records)
+                    self.assertIn("arithmetic\tTestSum/adds\tpass\t", records)
+                    self.assertIn(diagnostic + "peer", completed.stderr.splitlines())
+                    self.assertNotIn(diagnostic + "adds", completed.stderr)
                     continue
-                result = self.invoke("--group", "other")
-                self.assertEqual(result.returncode == 0, can_pass, result.stderr)
-                if not can_pass:
-                    self.assertIn("required CI check did not pass", result.stderr)
+
+                self.assertNotIn(diagnostic + "peer", completed.stderr)
+                self.assertIn("arithmetic\tTestSum/peer\tpass\t", records)
+
+                if mode == "wrong-package":
+                    self.assertIn("neighbor\tTestSum/adds\tpass\t", records)
+
+                if mode == "exit":
+                    self.assertIn("arithmetic\tTestSum/adds\tpass\t", records)
+                    self.assertNotIn("\tfail\t", records)
+                    self.assertNotIn("required CI check did not pass", completed.stderr)
+                elif mode != "pass":
+                    self.assertIn(diagnostic + "adds", completed.stderr.splitlines())
+
         self.environment["GITHUB_JOB"] = "unrelated"
         self.assertIn("differs from preflight", self.invoke("--group", "other").stderr)
 
@@ -234,6 +301,154 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("has no tests", result.stderr)
             self.assertNotIn("] starting", result.stdout)
+
+    @unittest.skipIf(os.name == "nt", "Linux installers")
+    def test_installed_job_requires_both_recoveries(self) -> None:
+        self.install_browser_commands()
+        self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
+        suite = "desktop-e2e-debian-13"
+        arch = native_platform().split("/")[1]
+        self.environment["DATABASUS_DESKTOP_PACKAGES"] = str(self.root)
+        deb_dir = self.root / ("deb-" + arch)
+        deb_dir.mkdir(parents=True, exist_ok=True)
+        (deb_dir / "versions.json").write_text(
+            json.dumps(
+                {
+                    "baseline_version": "3.85.0",
+                    "baseline_revision": "1" * 40,
+                    "candidate_version": "4.0.0",
+                    "candidate_revision": "2" * 40,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        prepared = self.invoke("--prepare-job", suite)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        completed = self.invoke("--group", suite)
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.count("desktop_e2e_linux.py"), 1)
+        self.assertIn(f"{suite} {arch} deb 3.85.0 -> 4.0.0", completed.stdout)
+        self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
+        self.assertIn("revision ", completed.stdout)
+        self.assertIn(str(self.root / ("deb-" + arch)), completed.stdout)
+
+        self.environment["OMIT_RECOVERY"] = "1"
+
+        missing = self.invoke("--group", suite)
+
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("incomplete recovery", missing.stderr)
+        self.assertNotIn(f"{suite} passed", missing.stdout)
+
+        self.environment.update(GITHUB_ACTIONS="", OMIT_RECOVERY="", FAIL_COMMAND="docker ps -aq")
+        self.plan.write_text(make_plan("suite desktop-e2e-debian-12", "suite " + suite))
+
+        cleanup = self.invoke("--change", "example")
+
+        self.assertNotEqual(cleanup.returncode, 0)
+        self.assertNotIn(f"[{suite}] starting", cleanup.stdout)
+        self.assertNotIn("Desktop cleanup passed", cleanup.stdout)
+
+        root = cleanup.stdout.split(" run ")[1].splitlines()[0]
+        label = f"label=databasus.test-run={root}"
+        filters = (self.root / "docker.log").read_text().splitlines()
+        self.assertEqual(filters[:3], [label + "-desktop-e2e-debian-12"] * 3)
+        self.assertEqual(filters[3:], [label, f"label=databasus.test-root-run={root}"] * 3)
+
+        if arch != "arm64":
+            exclude_suites(self.backend)
+
+        excluded = self.invoke("--prepare-job", "desktop-e2e-arch")
+
+        self.assertNotEqual(excluded.returncode, 0)
+        self.assertIn("excluded", excluded.stderr)
+        self.assertRegex(self.invoke("--group", "desktop-e2e-arch").stdout, "excluded .*x64 only")
+
+    def test_desktop_session_gnome_selection_marker_and_cleanup(self) -> None:
+        with patch.object(test_selection, "ROOT", self.root):
+            self.assertNotIn("desktop-session-gnome", test_selection.select_local(None).suites)
+            selected = test_selection.select_group("desktop-session-gnome")
+            if native_platform() == "linux/amd64":
+                self.assertEqual(
+                    (selected.suites, selected.exclusions), (["desktop-session-gnome"], [])
+                )
+            else:
+                self.assertEqual(selected.suites, [])
+                self.assertTrue(any("x64 only" in item for item in selected.exclusions))
+
+        if native_platform() == "linux/amd64":
+            self.install_browser_commands()
+            (self.root / "scripts/desktop_session_gnome.py").write_text(
+                "import os, sys\nprint('gnome-args', *sys.argv[1:])\n"
+                "if not os.getenv('OMIT_SESSION'): print('Verified gnome-session')\n",
+                encoding="utf-8",
+            )
+            suite = "desktop-session-gnome"
+            deb_dir = self.root / "deb-amd64"
+            deb_dir.mkdir(parents=True, exist_ok=True)
+            (deb_dir / "versions.json").write_text(
+                json.dumps(
+                    {
+                        "baseline_version": "3.85.0",
+                        "baseline_revision": "1" * 40,
+                        "candidate_version": "4.0.0",
+                        "candidate_revision": "2" * 40,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.environment.update(
+                GITHUB_ACTIONS="true",
+                GITHUB_JOB="job",
+                RUNNER_TEMP=str(self.root),
+                DATABASUS_DESKTOP_PACKAGES=str(self.root),
+            )
+            self.assertEqual(self.invoke("--prepare-job", suite).returncode, 0)
+            completed = self.invoke("--group", suite)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertIn(f"{suite} amd64 deb 4.0.0", completed.stdout)
+            self.assertIn(str(self.root / "deb-amd64"), completed.stdout)
+            self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
+
+            self.environment["OMIT_SESSION"] = "1"
+            missing = self.invoke("--group", suite)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("incomplete recovery", missing.stderr)
+            self.assertNotIn(f"{suite} passed", missing.stdout)
+
+            self.environment.pop("DATABASUS_DESKTOP_PACKAGES")
+            self.environment["OMIT_SESSION"] = ""
+            no_packages = self.invoke("--group", suite)
+            self.assertNotEqual(no_packages.returncode, 0)
+            self.assertIn("missing DATABASUS_DESKTOP_PACKAGES", no_packages.stderr)
+
+            self.environment.update(
+                GITHUB_ACTIONS="",
+                DATABASUS_DESKTOP_PACKAGES=str(self.root),
+                FAIL_COMMAND="docker ps -aq",
+            )
+            self.plan.write_text(make_plan("suite " + suite))
+            cleanup = self.invoke("--change", "example")
+            self.assertNotEqual(cleanup.returncode, 0)
+            root = cleanup.stdout.split(" run ")[1].splitlines()[0]
+            label = f"label=databasus.test-run={root}"
+            self.assertEqual(
+                (self.root / "docker.log").read_text().splitlines(),
+                [f"{label}-{suite}"] * 3 + [label, f"label=databasus.test-root-run={root}"] * 3,
+            )
+            exclude_suites(self.backend)
+
+        self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
+        excluded = self.invoke("--prepare-job", "desktop-session-gnome")
+        self.assertNotEqual(excluded.returncode, 0)
+        self.assertIn("excluded", excluded.stderr)
+        self.environment["GITHUB_ACTIONS"] = ""
+        self.assertRegex(
+            self.invoke("--group", "desktop-session-gnome").stdout, "excluded .*x64 only"
+        )
 
     def test_suite_substitution_fails_before_preparation(self) -> None:
         self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
@@ -346,28 +561,38 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
         self.assertIn("required check ./arithmetic:TestSum/adds excluded", result.stderr)
         self.assertFalse((self.root / "databasus-ci-tests.json").exists())
 
-    def test_cpu_only_sibling_does_not_start_postgres(self) -> None:
+    def prepare_repository_package(self, package: str) -> None:
         use_repository_backend(self.backend)
-        self.plan.write_text(
-            make_plan(
-                "backend ./internal/modules/backups/internal/pipeline -run '^TestNewPostgresqlSizeEstimate$'"
-            )
+
+        # A cold backend build can exhaust the runner's deadline before the selected test starts.
+        subprocess.run(
+            ["go", "test", "-c", "-o", os.devnull, package],
+            cwd=self.backend,
+            env=self.environment,
+            check=True,
+            timeout=600,
         )
+
+    def test_cpu_only_sibling_does_not_start_postgres(self) -> None:
+        package = "./internal/modules/backups/internal/pipeline"
+        self.prepare_repository_package(package)
+        self.plan.write_text(make_plan(f"backend {package} -run '^TestNewPostgresqlSizeEstimate$'"))
+
         result = self.invoke("--change", "example")
+
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[database]", result.stdout)
         self.assertIn("executed ", result.stdout)
 
     def test_required_neon_without_credentials_is_an_error_at_subtest_depth(self) -> None:
-        package = "internal/modules/backups/e2e/postgresql/neon"
+        package = "./internal/modules/backups/e2e/postgresql/neon"
+        self.prepare_repository_package(package)
         self.plan.write_text(
             make_plan(
-                "backend ./"
-                + package
-                + " -run '^TestBackupAndRestoreOnNeon$/^restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source$'"
+                f"backend {package} -run '^TestBackupAndRestoreOnNeon$/^restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source$'"
             )
         )
-        use_repository_backend(self.backend)
+
         self.environment.pop("TEST_NEON_DATABASE_URL", None)
         for setting in (None, "false", "true"):
             with self.subTest(required=setting):
@@ -629,7 +854,16 @@ func main(){
  name:=strings.TrimSuffix(filepath.Base(os.Args[0]),".exe")
  args:=strings.Join(os.Args[1:]," ")
  if name!="docker" {fmt.Println(name,args)}
+ if name=="xvfb-run" && strings.Contains(args,"desktop_e2e_linux.py"){
+ fmt.Println("Verified upgraded")
+ if os.Getenv("OMIT_RECOVERY")==""{fmt.Println("Verified recovered")}
+ }
  if name=="docker"{
+ if _,filter,ok:=strings.Cut(args,"--filter ");ok&&os.Getenv("FAIL_COMMAND")!=""{
+ log,_:=os.OpenFile("docker.log",os.O_APPEND|os.O_CREATE|os.O_WRONLY,0600)
+ fmt.Fprintln(log,filter)
+ log.Close()
+ }
  if os.Args[1]=="build"{
  os.WriteFile(os.Args[3],[]byte("sha256:fixture"),0600)
  } else if os.Args[1]=="image" && os.Args[2]=="inspect" {fmt.Println("sha256:fixture")}
@@ -651,7 +885,7 @@ func main(){
         extension = ".exe" if os.name == "nt" else ""
         executable = binary / ("pnpm" + extension)
         subprocess.run(["go", "build", "-o", str(executable), str(stub)], check=True, cwd=self.root)
-        for name in ("docker", "mise", "uv"):
+        for name in ("docker", "mise", "uv", "bwrap", "xvfb-run", "Xvfb", "xauth", "aa-exec"):
             shutil.copy2(executable, binary / (name + extension))
         self.environment["PATH"] = str(binary) + os.pathsep + self.environment["PATH"]
         self.environment.pop("DATABASUS_IMAGE", None)
@@ -661,6 +895,7 @@ func main(){
 
     def test_browser_plans_use_discovery_and_isolate_preparation_failures(self) -> None:
         self.install_browser_commands()
+        self.environment["DATABASUS_DESKTOP_APP"] = str(create_desktop_app(self.root))
         (self.package / "sum_test.go").write_text(
             'package arithmetic;import "testing";func TestSum(t *testing.T){}'
         )
@@ -686,6 +921,7 @@ func main(){
         for args in ((), ("--change", "example")):
             result = self.invoke(*args)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("desktop-e2e-", result.stdout)
             if args:
                 self.assertIn("src/features/edit-notifier/", result.stdout)
             for name in ("scripts", "review-hooks"):
@@ -764,3 +1000,61 @@ func main(){
         self.assertIn("missing DATABASUS_IMAGE", result.stderr)
         self.assertIn("lifecycle-interruption-checks passed", result.stdout)
         self.assertNotIn("[lifecycle-crashed-runs] starting", result.stdout)
+
+    def test_ci_lifecycle_shard_round_trip_and_invalid_shard_rejection(self) -> None:
+        self.install_browser_commands()
+        self.environment.update(
+            GITHUB_ACTIONS="true",
+            CI="true",
+            GITHUB_JOB="test-e2e-browser-lifecycle",
+            RUNNER_TEMP=str(self.root),
+        )
+        first_shard = "lifecycle-failures-1-of-2"
+        second_shard = "lifecycle-failures-2-of-2"
+
+        prepared = self.invoke("--prepare-job", first_shard, second_shard)
+
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        without_image = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(without_image.returncode, 0)
+        self.assertIn("missing DATABASUS_IMAGE", without_image.stderr)
+        self.assertNotIn("e2e:lifecycle", without_image.stdout)
+
+        self.environment["DATABASUS_IMAGE"] = "databasus-candidate:test-arm64"
+
+        for shard_group, fraction in ((first_shard, "1/2"), (second_shard, "2/2")):
+            with self.subTest(group=shard_group):
+                completed = self.invoke("--group", shard_group)
+
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertIn(
+                    f"mise run e2e:lifecycle failures --shard {fraction}", completed.stdout
+                )
+                self.assertRegex(completed.stdout, rf"  {shard_group} passed [0-9]+s")
+
+        cache = self.root / "databasus-ci-tests.json"
+        tampered = json.loads(cache.read_text(encoding="utf-8"))
+        tampered["plans"][first_shard]["suites"] = ["lifecycle-isolation"]
+        cache.write_text(json.dumps(tampered), encoding="utf-8")
+
+        mismatch = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("invalid preflight", mismatch.stderr)
+        self.assertNotIn("] starting", mismatch.stdout)
+
+        invalid_group = "lifecycle-failures-0-of-2"
+
+        rejected_prepare = self.invoke("--prepare-job", invalid_group)
+
+        self.assertNotEqual(rejected_prepare.returncode, 0)
+        self.assertNotIn("] starting", rejected_prepare.stdout)
+
+        self.environment["GITHUB_ACTIONS"] = ""
+
+        rejected_group = self.invoke("--group", invalid_group)
+
+        self.assertNotEqual(rejected_group.returncode, 0)
+        self.assertNotIn("] starting", rejected_group.stdout)

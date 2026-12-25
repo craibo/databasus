@@ -51,9 +51,9 @@ The selection SHALL consist of one selector per line in the first `tests` block 
 - **WHEN** `suite e2e-browser` remains after filtering
 - **THEN** browser end-to-end scenarios run against the application image
 
-### Requirement: The runner knows eight suites
+### Requirement: Selectable suites and their reported results
 
-A `suite` selector SHALL name one of `browser-ui`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites except `lifecycle`, which lists crashed-run checks and each remaining shard separately. An excluded suite keeps its original name and includes the reason.
+A `suite` selector SHALL name one of `browser-ui`, `desktop`, a registered `desktop-e2e-<distribution>`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites with two exceptions. `lifecycle` lists crashed-run checks and each remaining shard separately. `desktop` reports `desktop` and `desktop-offline` separately. An excluded suite keeps its original name and includes the reason.
 
 #### Scenario: Browser suite and tooling tests run separately
 
@@ -70,6 +70,28 @@ A `suite` selector SHALL name one of `browser-ui`, `e2e-browser`, `e2e-unit`, `l
 
 - **WHEN** Windows excludes `suite scripts`
 - **THEN** the report names `scripts` and the reason without an execution result
+
+#### Scenario: A plan selects Desktop alone
+
+- **WHEN** a change plan selects only `suite desktop` on a supported host
+- **THEN** the command runs the general Desktop checks and scheduled recovery once each and reports the duration and outcome of each
+- **AND** it runs no frontend tests, browser suites, standalone backend tests or server image build
+
+#### Scenario: A result name is used as a selector
+
+- **WHEN** a plan selects `suite desktop-offline`
+- **THEN** validation rejects the unknown suite before preparing resources
+
+#### Scenario: An unrelated plan
+
+- **WHEN** a change plan omits all Desktop suites
+- **THEN** the runner performs no Desktop application preparation or native window tests
+
+#### Scenario: A plan selects installed Desktop checks
+
+- **WHEN** a Linux arm64 plan selects `suite desktop-e2e-debian-12` and `suite desktop-e2e-arch`
+- **THEN** the Debian 12 check runs once and the report identifies Arch Linux as x64 only
+- **AND** an unregistered distribution name fails validation before resource preparation
 
 ### Requirement: The runner decides how selected tests run
 

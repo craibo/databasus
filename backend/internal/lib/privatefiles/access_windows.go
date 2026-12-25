@@ -3,6 +3,7 @@ package privatefiles
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,9 +72,36 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	if err != nil {
 		return err
 	}
-	if err = checkOwner(descriptor); err != nil {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
 		return err
 	}
+	owner, _, err := descriptor.Owner()
+	if err != nil {
+		return err
+	}
+
+	info := windows.SECURITY_INFORMATION(
+		windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION,
+	)
+	var newOwner *windows.SID
+	if owner == nil || !owner.Equals(user.User.Sid) {
+		isElevatedAdmin, err := isElevatedAdminOwner(owner)
+		if err != nil {
+			return err
+		}
+
+		if !isElevatedAdmin {
+			return fmt.Errorf("owner %v differs from user %v (elevated=%v): %w",
+				owner, user.User.Sid, windows.GetCurrentProcessToken().IsElevated(), os.ErrPermission)
+		}
+
+		// An elevated process creates directories owned by BUILTIN\Administrators rather
+		// than TokenUser, so take ownership as TokenUser before applying the user-only DACL.
+		info |= windows.OWNER_SECURITY_INFORMATION
+		newOwner = user.User.Sid
+	}
+
 	acl, _, err := attributes.SecurityDescriptor.DACL()
 	if err != nil {
 		return err
@@ -81,8 +109,8 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	err = windows.SetNamedSecurityInfo(
 		path,
 		windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		nil,
+		info,
+		newOwner,
 		nil,
 		acl,
 		nil,
@@ -91,6 +119,19 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 		return err
 	}
 	return verifyFile(path)
+}
+
+func isElevatedAdminOwner(owner *windows.SID) (bool, error) {
+	if owner == nil || !windows.GetCurrentProcessToken().IsElevated() {
+		return false, nil
+	}
+
+	adminSID, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return false, err
+	}
+
+	return owner.Equals(adminSID), nil
 }
 
 func checkOwner(descriptor *windows.SECURITY_DESCRIPTOR) error {
@@ -103,7 +144,7 @@ func checkOwner(descriptor *windows.SECURITY_DESCRIPTOR) error {
 		return err
 	}
 	if owner == nil || !owner.Equals(user.User.Sid) {
-		return os.ErrPermission
+		return fmt.Errorf("owner %v differs from user %v: %w", owner, user.User.Sid, os.ErrPermission)
 	}
 	return nil
 }
@@ -133,7 +174,11 @@ func verifyDescriptor(descriptor *windows.SECURITY_DESCRIPTOR) error {
 		return err
 	}
 	if control&windows.SE_DACL_PROTECTED == 0 || acl == nil || acl.AceCount != 1 {
-		return os.ErrPermission
+		aceCount := uint16(0)
+		if acl != nil {
+			aceCount = acl.AceCount
+		}
+		return fmt.Errorf("dacl control=%#x aceCount=%d: %w", control, aceCount, os.ErrPermission)
 	}
 	var ace *windows.ACCESS_ALLOWED_ACE
 	if err = windows.GetAce(acl, 0, &ace); err != nil {
@@ -141,7 +186,8 @@ func verifyDescriptor(descriptor *windows.SECURITY_DESCRIPTOR) error {
 	}
 	if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE ||
 		!owner.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
-		return os.ErrPermission
+		return fmt.Errorf("ace type=%d sid=%v owner=%v: %w",
+			ace.Header.AceType, (*windows.SID)(unsafe.Pointer(&ace.SidStart)), owner, os.ErrPermission)
 	}
 	return nil
 }

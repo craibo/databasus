@@ -16,13 +16,33 @@ context: |
   to both.
 
   Conventions that shape planning:
-  - Load the repository Humanizer skill once per context, before the first
-    OpenSpec message or action, as AGENTS.md says, and apply its embedded
-    mode to all agent-authored prose. Preserve exact
-    commands, paths, identifiers, schemas, templates, quotations and facts.
+  - Feature scope: Include only product behavior the user explicitly requested
+    or approved in writing during Explore. Check every artifact against that
+    agreement, including sketches, defaults, failure behavior and test cases.
+    Permission to write the change, silence and review feedback do not approve
+    additional features. Leave new ideas out of the change. To include one,
+    discuss it in Explore and wait for the user's explicit agreement first.
+    If the agreed behavior is unclear or missing, clarify it in Explore before
+    drafting it. Choose implementation details independently only when they
+    preserve the agreed behavior.
+  - Simplest solution: Start with the smallest solution that meets the user's
+    latest decisions, existing contracts and security and data integrity rules.
+    In order, try existing behavior without code changes, a built-in library,
+    OS or framework feature, then a small extension of existing code.
+    Use a custom mechanism only if those options fail a specific requirement.
+    The author must explain what would break without each substantial addition
+    in the existing design or discussion. Apply this to extra processes, jobs,
+    locks, recovery, abstractions and test infrastructure. If nothing breaks,
+    remove the addition and the work that depends solely on it. A requirement
+    introduced by the draft cannot justify itself.
+  - Follow the Humanizer preflight in AGENTS.md. Apply its technical writing
+    guidance to every artifact. Check the explanation first, then edit the
+    wording. Remove repetition and irrelevant detail without targeting a word
+    count. Preserve exact commands, identifiers, templates, contract language,
+    safeguards, verification and required scenarios. Respect schema limits,
+    including 500 characters per new requirement description.
   - Run mise run doctor before writing or applying a change, and stop and
-    show the user the output if it fails, as the "Environment check before
-    a change" section of AGENTS.md says.
+    show the user the output if it fails (see AGENTS.md).
   - English only in code, comments, identifiers, API strings and commit
     messages. AGENTS.md enumerates every place translated end-user content
     is allowed; a change that needs another one amends that rule explicitly
@@ -30,38 +50,44 @@ context: |
   - No unrequested backward compatibility. A change that breaks callers,
     schemas, configs or APIs states the break; approved breaks delete the
     old code rather than leaving a shim.
+  - Apply "Which tests to keep" in docs/testing.md when planning failure handling
+    and tests. Prefer a clear error and safe manual retry for rare low-impact
+    failures. If the trade-off is unclear, ask the user during planning before
+    adding complex recovery, cleanup or test infrastructure.
   - No issue numbers in production code. The exception is a test pinning a
     specific issue's behavior.
-  - Names state intent. Getters take Get, predicates read as questions,
-    booleans take is/can/has/should.
+  - Before proposing names or writing code, read the applicable sections
+    of .agents/skills/code-shape/SKILL.md starting with Naming.
   - Work happens in an Ubuntu VM with the tools pinned in mise.toml.
     Commands are mise tasks (mise run <task>, from any directory)
     and pnpm (frontend).
-  - Review hooks gate plans, finished turns, full proposals and full
-    implementations. Resolve their findings as the "Review hooks" section
-    of AGENTS.md says.
-  - Refactor the code the change touches while implementing, as the
-    "Refactoring within a feature" section of AGENTS.md says.
+  - The OpenCode review-gate plugin gates plans, finished turns, full
+    proposals and full implementations. Resolve blocking findings before
+    finishing; leave scope decisions to the user.
+  - Refactor touched code within the agreed scope while implementing and
+    leave unrelated defects alone (see AGENTS.md).
 
 rules:
   proposal:
-    - Humanize all prose in embedded mode before writing the artifact.
+    - Simplify the whole request before estimating. Plan one independently verifiable outcome per change, preferably one capability and up to 100 added or replaced lines, with no minimum. Keep fixes with their evidence. Separate unrelated fixes.
+    - In Impact, estimate all handwritten additions including tests, translations and guidance. Exclude OpenSpec changes and specs, generated output, dependency locks and backend/api/openapi.yaml. Explain coupled deltas.
+    - >-
+      Above 300 lines, remove unnecessary work and estimate again. If more than 300 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 lines, consider splitting by outcome without losing distinct checks. For a preapproved behavior-preserving refactor above 500 lines, use "Behavior-preserving refactor: yes" on its own line in Impact instead of a size rationale.
+    - When splitting work into changes, choose an implementation order that respects dependencies. Number every part consecutively in that order (01-, 02-, 03- and so on). Relate each part to the goal and list its build and verification prerequisites.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
     - Mark anything that breaks existing callers, schemas, configs or APIs as BREAKING, and say what gets deleted rather than kept as a shim.
   specs:
-    - Humanize all prose in embedded mode before writing the artifact.
     - State behavior a user or a downstream system can observe. No Go types, React components, file paths or library names.
     - Security-relevant behavior gets its own requirement, not a footnote.
   design:
-    - Humanize all prose in embedded mode before writing the artifact.
-    - For each decision, name the alternatives rejected and why. A decision with no alternatives listed is a description, not a decision.
+    - For each decision, explain the simplest available alternative and why it fails if you need more. When the simplest option works, use it. Do not invent alternatives to fill the template.
     - Ground claims about current state in file:line references.
     - Ground architecture decisions in docs/architecture.md and the module AGENTS.md architecture rules. A decision that changes the architecture changes docs/architecture.md in the same change.
     - Say which module AGENTS.md rules the approach is constrained by.
     - When the change adds or changes a screen, a dialog or visible copy, write design.md even if nothing else calls for it, with a "## Screens" section holding a screen sketch of each new or changed screen and dialog - its elements in order, the primary action and the visible English texts - judged against the product-design skill.
   tasks:
-    - Humanize all prose in embedded mode before writing the artifact.
+    - Start verification planning with user journeys and integration scenarios. Follow "Which tests to keep" in docs/testing.md before proposing a unit test.
     - Each task's verification is a local command the agent runs itself, never "should work". Valid checks are mise run e2e:browser, mise run agent:e2e, mise run backend:test-upgrade, mise run e2e:unit, mise run e2e:lifecycle, a direct Go test command or frontend test runner call that repeats the tests the task touches, mise run lint or a module lint task such as mise run backend:lint, go -C backend build ./cmd/verification-agent, pnpm lint, pnpm typecheck, pnpm build, or an automated test that pins the behavior.
     - Every task is one the agent can complete and verify on its own. Every task closes without the user stepping in. Keep these out of tasks and out of other tasks' verification, including a final verification task - the Docker filesystem suite (mise run test-filesystem), deploys, CI pipeline runs, any check that needs a push, and manual app runs or browser clicking.
     - Order by dependency, smallest slice first when the work is repetitive.
@@ -69,7 +95,7 @@ rules:
     - End the task list at the pre-commit boundary. The change is complete when implementation, required documentation, verification and mandatory review are finished, and the working tree is ready to commit.
     - Never add tasks for committing, pushing, creating or updating a pull request, requesting pull request review, merging, or any later Git or repository-hosting workflow. Completion status updates must be ready for inclusion in the same commit as the implementation.
   tests:
-    - Humanize all prose in embedded mode before writing the artifact.
+    - Plan E2E and integration scenarios first. Apply "Which tests to keep" in docs/testing.md and justify any new unit test by the boundary a real scenario cannot reasonably exercise.
     - Follow the "Test plans" section of docs/testing.md for the selector format, the suite names and the selectors a plan never uses.
     - Give every area the impact map lists the tests it can break and why, and every exclusion a reason that holds for the planned code.
     - Select engine versions where the behavior under test differs, and otherwise the oldest and the newest supported version of each affected engine.
@@ -78,11 +104,16 @@ rules:
 operations:
   apply:
     guidance:
-      - Follow the implementation verification and review order in the Review hooks section of AGENTS.md.
-      - Resolve every blocking review hook finding before finishing; never apply a scope finding without the user's consent.
-      - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects - and finish with mise run test-change <change>, never mise run test.
-      - Once the full implementation review accepts the change, write the full summary of the change. Open it by saying that the automatic review passed and accepted the change in its current state, and end with a short list of what the review made you fix.
-      - Never commit or push without explicit approval. A "pack" request, as the OpenSpec section of AGENTS.md describes it, is approval to commit and, from a linked worktree, to merge that commit into the local develop branch, not to push. No AI attribution trailers in commit messages.
+      - Implement a numbered series in ascending order. Finish each change before starting the next, even when they are independent.
+      - >-
+        Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
+      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Claim the refactor exemption only after verifying explicit advance approval in chat. Otherwise apply the ordinary proposal sizing rules.
+      - Before finishing, run the formatter and linter for each affected directory and finish with mise run test-change <change>, never mise run test.
+      - Resolve every blocking review finding before finishing; never apply a scope finding without the user's consent.
+      - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects.
+      - After full implementation review accepts the change, open the final summary with acceptance, then summarize the result, decisions, checks, remaining work and next step. Omit review history. At the end of a numbered series, compare combined before/after line counts for implementation and test support separately.
+      - Never commit or push without explicit approval. A "pack" request (see .agents/skills/openspec-archive-change/SKILL.md) authorizes archiving, committing and, from a linked worktree, merging into local develop, never pushing. No AI attribution trailers in commit messages.
   archive:
     guidance:
       - Confirm the module AGENTS.md files were updated if the change introduced a convention.
+      - After regenerating openspec-* skills, restore Humanizer and Environment preflights, explore discussion guidance in openspec-explore, and archive/pack prerequisite checks from the last committed versions.

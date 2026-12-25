@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -38,15 +40,18 @@ func installClients(t *testing.T, installation clientInstallation) {
 			path := clienttools.GetExecutablePath(bundle.BinDir, command)
 			client := clienttools.GetExecutablePath(filepath.Join(realRoot, relative), command)
 			if runtime.GOOS == "windows" {
-				wrappers.Write(
-					t,
-					path,
-					toolstub.Spec{
-						Forward:        client,
-						DesktopMarkers: installation.checks.markers,
-						DesktopTemp:    installation.checks.tempDir,
-					},
-				)
+				spec := toolstub.Spec{
+					Forward:        client,
+					DesktopMarkers: installation.checks.markers,
+					DesktopTemp:    installation.checks.tempDir,
+				}
+
+				if _, err := os.Stat(client); errors.Is(err, os.ErrNotExist) && bundle.Engine == "postgresql" {
+					spec.Forward = ""
+					spec.Output = fmt.Sprintf("%s (PostgreSQL) %s.0\n", command, bundle.ReleaseLine)
+				}
+
+				wrappers.Write(t, path, spec)
 				continue
 			}
 			script := fmt.Sprintf(
@@ -111,11 +116,15 @@ func checkStartupClients(t *testing.T) {
 				}
 				observer := newConnectionObserver(t)
 				command := exec.CommandContext(t.Context(), executable)
+				var status strings.Builder
+				command.Stderr = &status
 				command.Dir = host.workingDirectory
 				command.Env = []string{"PATH=" + replacement + ":/usr/bin", "IS_DISABLE_ANONYMOUS_TELEMETRY=true"}
+
 				if isDesktop {
 					writeDesktopSettings(t, filepath.Dir(executable), observer.port, 4105)
 					command.Args = append(command.Args, "--desktop-profile", filepath.Dir(executable))
+					attachLauncher(t, command)
 				} else {
 					command.Env = append(
 						command.Env,
@@ -124,9 +133,19 @@ func checkStartupClients(t *testing.T) {
 						fmt.Sprintf("DATABASE_DSN=postgres://postgres@127.0.0.1:%d/databasus", observer.port),
 					)
 				}
-				output, err := command.CombinedOutput()
+
+				output, err := command.Output()
 				require.Error(t, err)
+
 				require.Contains(t, string(output), failure.diagnostic)
+
+				if isDesktop && failure.path != "" {
+					engine, _, _ := strings.Cut(failure.path, "/")
+					tool := engine + " " + cmp.Or(failure.version, "tools") + " " + filepath.Base(path)
+
+					require.Equal(t, "desktop: clients "+tool+"\n", status.String())
+				}
+
 				if failure.version != "" {
 					require.Contains(t, string(output), "version="+failure.version)
 				}
@@ -211,6 +230,8 @@ func checkUnsupportedTarget(t *testing.T) {
 	command := exec.CommandContext(t.Context(), binary, "--desktop-profile", profile)
 	command.Dir = dir
 	command.Env = []string{"IS_DISABLE_ANONYMOUS_TELEMETRY=true", "PATH=/usr/bin:/bin"}
+	attachLauncher(t, command)
+
 	output, err = command.CombinedOutput()
 	require.Error(t, err)
 	require.Contains(t, string(output), "linux/386")

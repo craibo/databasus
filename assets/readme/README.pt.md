@@ -40,7 +40,33 @@
   <p style="margin-top: 20px; margin-bottom: 20px; font-size: 1.2em;">
     <a href="https://databasus.com/pt/" target="_blank"><strong>🌐 Site do Databasus</strong></a>
   </p>
-  
+
+  <table align="center">
+    <tr>
+      <th align="center">Para servidores</th>
+      <th align="center">Para computadores</th>
+    </tr>
+    <tr>
+      <td align="center">
+        <a href="#opção-1-script-de-instalação-automatizada-recomendado-só-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#opção-2-um-docker-run-simples"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#opção-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#opção-4-kubernetes-com-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      </td>
+      <td align="center">
+        <a href="https://databasus.com/pt/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=fedora#desktop-download"><img src="../../website/public/images/installation/fedora.svg" alt="Fedora" title="Fedora" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=arch#desktop-download"><img src="../../website/public/images/installation/arch.svg" alt="Arch Linux" title="Arch Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=rocky#desktop-download"><img src="../../website/public/images/installation/rocky.svg" alt="Rocky Linux" title="Rocky Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=alma#desktop-download"><img src="../../website/public/images/installation/alma.svg" alt="AlmaLinux" title="AlmaLinux" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=centos#desktop-download"><img src="../../website/public/images/installation/centos.svg" alt="CentOS" title="CentOS" width="30" height="30"/></a>
+        <a href="https://databasus.com/pt/installation/?os=opensuse#desktop-download"><img src="../../website/public/images/installation/opensuse.svg" alt="openSUSE" title="openSUSE" width="30" height="30"/></a>
+      </td>
+    </tr>
+  </table>
+
   <img src="../dashboard-dark.svg" alt="Databasus Dark Dashboard" width="800" style="margin-bottom: 10px;"/>
 
   <img src="../dashboard.svg" alt="Databasus Dashboard" width="800"/>
@@ -335,7 +361,9 @@ As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando a
 
 Informe os dias apenas em buckets com Object Lock ativo e sem prazo padrão. O Databasus verifica a proteção irreversível COMPLIANCE de cada versão desde o início do envio. Em branco, valem as regras do bucket e a proteção é verificada na exclusão. Pause os envios e testes e aguarde a conclusão antes de alterar as regras. O prazo explícito pode substituir uma regra criada entre a consulta e a gravação.
 
-Permita ler configurações e versões, consultar e definir prazos, listar e excluir versões e consultar Legal Hold. Se você definir um prazo mínimo e o Databasus não puder confirmar que o S3 armazenou o objeto, a gravação falhará e a limpeza ficará pendente. Se deixar o campo vazio e a resposta se perder, o Databasus poderá tentar novamente e concluir o envio. Se a resposta se perder, houver bloqueio ou a exclusão de um arquivo substituível for insegura, remova os arquivos de teste após o prazo.
+Permita consultar as configurações do Object Lock, os prazos de retenção e o status de Legal Hold, definir prazos e listar, ler e excluir versões. Se você não definiu um prazo mínimo no envio, o Databasus pode remover o backup do catálogo mesmo que o S3 negue ou não aceite essas consultas. Um bloqueio oculto pode deixar arquivos no bucket e impedir a restauração em definitivo.
+
+Se você definir um prazo mínimo e o Databasus não puder confirmar que o S3 armazenou o objeto, a gravação falhará e a limpeza ficará pendente. Se deixar o campo vazio e a resposta se perder, o Databasus poderá tentar novamente e concluir o envio. Se a resposta se perder, houver bloqueio ou a exclusão de um arquivo substituível for insegura, remova os arquivos de teste após o prazo.
 
 Antes de atualizar, confira os arquivos e exclusões pendentes no destino atual. Destinos anteriores não podem ser recuperados e versões de outro bucket podem ser excluídas definitivamente. A migração registra o destino atual dos arquivos e das exclusões pendentes sem histórico de endereços.
 
@@ -348,3 +376,6 @@ Este projeto está sob a licença Apache 2.0 - veja o arquivo [LICENSE](../../LI
 ## 💬 Comunidade
 
 Entre na nossa grande comunidade de desenvolvedores, DBAs e engenheiros de DevOps. Converse com a gente no Telegram [@databasus_community](https://t.me/databasus_community) e no [Discord](https://databasus.com/discord).
+
+- [Databasus na wiki oficial do PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus no catálogo CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

@@ -46,11 +46,15 @@ class PackageCoverageTest(unittest.TestCase):
 
     def test_backend_test_job_installs_the_linter_its_tests_run(self) -> None:
         workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        job = get_required_match(
-            r"^  test-backend:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)", workflow, re.M | re.S
-        ).group(1)
-        tools = get_required_match(r"install_args:\s*['\"]?([^'\"\n]+)", job).group(1).split()
-        self.assertIn("golangci-lint", tools)
+        for job_name in ("test-backend", "test-backend-windows"):
+            with self.subTest(job=job_name):
+                job = get_required_match(
+                    rf"^  {job_name}:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)", workflow, re.M | re.S
+                ).group(1)
+                tools = (
+                    get_required_match(r"install_args:\s*['\"]?([^'\"\n]+)", job).group(1).split()
+                )
+                self.assertIn("golangci-lint", tools)
 
     def test_no_backend_package_runs_browser_scenarios(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown"):
@@ -307,3 +311,29 @@ class ShardSelectionTest(unittest.TestCase):
         for name in ("other-0-of-3", "physical-4-of-3", "cnpg-1-of-7", "unknown"):
             with self.assertRaises(ValueError):
                 select_group(name)
+
+    def test_selects_valid_lifecycle_shards_and_rejects_invalid_ones(self) -> None:
+        valid_shards = [
+            (f"lifecycle-{group_name}-{shard_index}-of-2", f"lifecycle-{group_name}")
+            for group_name in ("failures", "interruption", "isolation")
+            for shard_index in (1, 2)
+        ]
+        selections = select_groups([name for name, _ in valid_shards], [])
+
+        for shard_name, lifecycle_suite in valid_shards:
+            with self.subTest(group=shard_name):
+                selected = selections[shard_name]
+                self.assertEqual(selected.group, shard_name)
+                self.assertEqual(selected.suites, [lifecycle_suite])
+                self.assertEqual(selected.backend, [])
+
+        for invalid_shard in (
+            "lifecycle-failures-0-of-2",
+            "lifecycle-failures-3-of-2",
+            "lifecycle-failures-1-of-0",
+            "lifecycle-failures-01-of-2",
+            "lifecycle-failures-a-of-2",
+            "lifecycle-unknown-1-of-2",
+        ):
+            with self.subTest(group=invalid_shard), self.assertRaises(ValueError):
+                select_group(invalid_shard)

@@ -1,7 +1,6 @@
 package containers
 
 import (
-	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -168,7 +167,12 @@ func StartDesktopPostgres(t *testing.T, password string) Endpoint {
 		t.Fatal(err)
 	}
 	request.HostConfigModifier = func(host *container.HostConfig) {
-		host.PortBindings = network.PortMap{port: {{HostIP: netip.MustParseAddr(loopbackIP)}}}
+		host.PortBindings = network.PortMap{port: {{HostIP: getContainerBindIP()}}}
 	}
-	return start(t, request, postgresPort)
+	endpoint := start(t, request, postgresPort)
+	if endpoint.Host == loopbackIP {
+		return endpoint
+	}
+
+	return StartLoopbackForwarder(t, endpoint)
 }

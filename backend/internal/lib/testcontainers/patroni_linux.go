@@ -351,7 +351,8 @@ func patroniConfiguration(spec patroniConfigurationSpec) map[string]any {
 		"bootstrap": map[string]any{
 			"initdb": []any{map[string]string{"encoding": "UTF8"}, "data-checksums"},
 			"dcs": map[string]any{
-				"loop_wait": 2, "retry_timeout": 3, "ttl": 20, "primary_start_timeout": 0,
+				// Patroni splits this budget three ways for one etcd member. A durable write can take a second under load.
+				"loop_wait": 2, "retry_timeout": 9, "ttl": 20, "primary_start_timeout": 0,
 				"postgresql": map[string]any{"use_pg_rewind": true, "parameters": map[string]any{
 					"fsync":                  "on",
 					"full_page_writes":       "on",
@@ -400,7 +401,7 @@ backend primary
   option httpchk GET /primary
   http-check expect status 200
   timeout check 2s
-  default-server inter 200ms fall 1 rise 1 on-marked-down shutdown-sessions
+  default-server inter 200ms fall 3 rise 1 on-marked-down shutdown-sessions
   server node-a node-a:5432 check port %d
   server node-b node-b:5432 check port %d
 `, 8008, 8008)
