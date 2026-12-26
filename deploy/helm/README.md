@@ -6,6 +6,7 @@ Install directly from the OCI registry (no need to clone the repository):
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace
 ```
 
@@ -29,7 +30,7 @@ Then open `http://localhost:4005` in your browser.
 
 | Parameter          | Description        | Default Value               |
 | ------------------ | ------------------ | --------------------------- |
-| `image.repository` | Docker image       | `databasus/databasus` |
+| `image.repository` | Docker image       | `ghcr.io/craibo/databasus`  |
 | `image.tag`        | Image tag          | `latest`                    |
 | `image.pullPolicy` | Image pull policy  | `Always`                    |
 | `imagePullSecrets` | Image pull secrets | `[]`                        |
@@ -202,6 +203,7 @@ service:
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace \
   -f nodeport-values.yaml
 ```
@@ -222,6 +224,7 @@ service:
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace \
   -f loadbalancer-values.yaml
 ```
@@ -259,6 +262,7 @@ ingress:
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace \
   -f ingress-values.yaml
 ```
@@ -280,6 +284,7 @@ route:
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace \
   -f httproute-values.yaml
 ```
@@ -361,6 +366,7 @@ persistence:
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus \
   -n databasus --create-namespace \
   -f storage-values.yaml
 ```
@@ -442,7 +448,8 @@ extraVolumeMounts:
 ## Upgrade
 
 ```bash
-helm upgrade databasus oci://ghcr.io/databasus/charts/databasus -n databasus
+helm upgrade databasus oci://ghcr.io/databasus/charts/databasus \
+  --set image.repository=ghcr.io/craibo/databasus -n databasus
 ```
 
 ## Uninstall

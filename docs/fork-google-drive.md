@@ -26,6 +26,7 @@ A merge conflict can only happen in these files. Keep the Google Drive lines and
 | Retirement tests | `e2e/upgrade/*retirement*`, `cmd/databasus/storage_upgrade_test.go`, `internal/app/storage_upgrade_test.go`, `storages/retired_provider_test.go` | Google Drive cases are removed. Rclone cases stay. |
 | Frontend | `entities/storages/*`, `features/edit-storage/*`, `pages/storages/*`, `app/ui/App.tsx`, the seven locale files, browser fixtures | The provider type, its form, its card and its strings. |
 | Agent instructions | `AGENTS.md`, `CLAUDE.md`, `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `website/CLAUDE.md`, `assets/readme/CLAUDE.md` | Upstream has no `CLAUDE.md` files; keep them. Keep the fork note at the end of `AGENTS.md`. |
+| Install and upgrade | `install-databasus.sh`, `deploy/helm/values.yaml`, `deploy/helm/README.md`, `README.md` and its translations, `frontend/src/app/ui/ServerUpdate.tsx` and `UpdateCard.test.tsx`, `openspec/specs/frontend-application/spec.md` | Point at `ghcr.io/craibo/databasus`, because upstream's image has no Google Drive. |
 
 ## Docker image and releases
 

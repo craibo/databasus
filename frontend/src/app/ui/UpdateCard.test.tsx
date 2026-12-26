@@ -31,7 +31,7 @@ describe('Update card', () => {
     const user = await openUpdate('server-x64-docker');
 
     for (const [name, command] of Object.entries({
-      'Copy Docker': 'docker pull databasus/databasus:latest',
+      'Copy Docker': 'docker pull ghcr.io/craibo/databasus:latest',
       'Copy Docker Compose': 'docker compose up -d --pull always databasus',
       'Copy prompt': 'AI, please upgrade my Databasus to the latest version.',
     })) {
@@ -50,11 +50,15 @@ describe('Update card', () => {
     expect(await screen.findByText(DICTIONARIES.en.app.update.copied)).toBeTruthy();
     expect(await BrowserClipboard.readFromClipboard()).toBe(
       [
-        'helm upgrade databasus',
-        'oci://ghcr.io/databasus/charts/databasus',
-        '-n databasus --version 2.0.0 --reuse-values',
-        '--set-string image.tag=v2.0.0',
-      ].join(' \\\n  '),
+        [
+          'helm upgrade databasus',
+          'oci://ghcr.io/databasus/charts/databasus',
+          '-n databasus --version 2.0.0 --reuse-values',
+          '--set image.repository=ghcr.io/craibo/databasus',
+          '--set-string image.tag=latest',
+        ].join(' \\\n  '),
+        'kubectl rollout restart statefulset -n databasus -l app=databasus',
+      ].join('\n'),
     );
     expect(screen.queryByText('Docker')).toBeNull();
 

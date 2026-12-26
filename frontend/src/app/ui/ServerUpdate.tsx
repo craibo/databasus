@@ -55,12 +55,14 @@ export function ServerUpdate({ version, isHelm }: { version: string; isHelm: boo
           text={`helm upgrade databasus \\
   oci://ghcr.io/databasus/charts/databasus \\
   -n databasus --version ${version} --reuse-values \\
-  --set-string image.tag=v${version}`}
+  --set image.repository=ghcr.io/craibo/databasus \\
+  --set-string image.tag=latest
+kubectl rollout restart statefulset -n databasus -l app=databasus`}
         />
       ) : (
         <>
           {/* eslint-disable-next-line i18next/no-literal-string -- Shell command */}
-          <Command name="Docker" text="docker pull databasus/databasus:latest" />
+          <Command name="Docker" text="docker pull ghcr.io/craibo/databasus:latest" />
           {separator}
           <Command
             name="Docker Compose"

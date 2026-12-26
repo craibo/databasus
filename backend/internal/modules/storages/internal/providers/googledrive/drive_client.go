@@ -205,7 +205,7 @@ func (c *driveClient) deleteFile(ctx context.Context, logger *slog.Logger, fileN
 	defer cancel()
 
 	if err := c.withRetryOnAuth(deleteCtx, logger, func(driveService *drive.Service) error {
-		folderID, err := c.findBackupsFolder(ctx, driveService)
+		folderID, err := c.findBackupsFolder(deleteCtx, driveService)
 		if errors.Is(err, errBackupsFolderNotFound) {
 			return nil
 		}
