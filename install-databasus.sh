@@ -6,14 +6,14 @@ IMAGE_TAG=latest
 
 if (( $# > 0 )); then
     if [[ $# != 2 || $1 != --version ]]; then
-        echo "Usage: install-databasus.sh [--version latest|X.Y.Z]" >&2
+        echo "Usage: install-databasus.sh [--version latest|X.Y.Z-fork.N]" >&2
         exit 1
     fi
 
-    if [[ $2 =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-        IMAGE_TAG="v${BASH_REMATCH[1]}"
+    if [[ $2 =~ ^v?([0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+)$ ]]; then
+        IMAGE_TAG="${BASH_REMATCH[1]}"
     elif [[ $2 != latest ]]; then
-        echo "Error: expected latest or a release version such as 3.85.0" >&2
+        echo "Error: expected latest or a fork release such as 3.86.0-fork.1" >&2
         exit 1
     fi
 fi
@@ -130,7 +130,7 @@ cat > "$INSTALL_DIR/docker-compose.yml" <<EOF
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:${IMAGE_TAG}
+    image: ghcr.io/craibo/databasus:${IMAGE_TAG}
     ports:
       - "4005:4005"
     volumes:

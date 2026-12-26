@@ -189,7 +189,7 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 
 ```bash
 sudo apt-get install -y curl && \
-sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/install-databasus.sh \
+sudo curl -sSL https://raw.githubusercontent.com/craibo/databasus/refs/heads/main/install-databasus.sh \
 | sudo bash
 ```
 
@@ -203,10 +203,8 @@ docker run -d \
   -p 4005:4005 \
   -v ./databasus-data:/databasus-data \
   --restart unless-stopped \
-  databasus/databasus:latest
+  ghcr.io/craibo/databasus:latest
 ```
-
-_同一个镜像也发布在 GitHub 的镜像仓库上，如果 Docker Hub 对你的拉取做了限流，可以改用 `ghcr.io/databasus/databasus:latest`。_
 
 这一条命令会：
 
@@ -222,7 +220,7 @@ _同一个镜像也发布在 GitHub 的镜像仓库上，如果 Docker Hub 对�
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:latest
+    image: ghcr.io/craibo/databasus:latest
     ports:
       - "4005:4005"
     volumes:
@@ -246,13 +244,12 @@ docker compose up -d
 
 在 Kubernetes 上部署时，直接从 OCI 仓库安装。
 
-_在下面任意一条命令后加上 `--set image.repository=ghcr.io/databasus/databasus`，就会从 GHCR 而不是 Docker Hub 拉取镜像。_
-
 **使用 ClusterIP + port-forward（开发/测试）：**
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
-  -n databasus --create-namespace
+  -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus
 ```
 
 ```bash
@@ -265,6 +262,7 @@ kubectl port-forward svc/databasus-service 4005:4005 -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set service.type=LoadBalancer
 ```
 
@@ -278,6 +276,7 @@ kubectl get svc databasus-service -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set ingress.enabled=true \
   --set ingress.hosts[0].host=backup.example.com
 ```

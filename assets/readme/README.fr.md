@@ -189,7 +189,7 @@ Le script d'installation va :
 
 ```bash
 sudo apt-get install -y curl && \
-sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/install-databasus.sh \
+sudo curl -sSL https://raw.githubusercontent.com/craibo/databasus/refs/heads/main/install-databasus.sh \
 | sudo bash
 ```
 
@@ -203,10 +203,8 @@ docker run -d \
   -p 4005:4005 \
   -v ./databasus-data:/databasus-data \
   --restart unless-stopped \
-  databasus/databasus:latest
+  ghcr.io/craibo/databasus:latest
 ```
-
-_La même image est publiée sur le registre de GitHub : utilisez `ghcr.io/databasus/databasus:latest` si Docker Hub limite votre débit de téléchargement._
 
 Cette unique commande va :
 
@@ -222,7 +220,7 @@ Créez un fichier `docker-compose.yml` avec la configuration suivante :
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:latest
+    image: ghcr.io/craibo/databasus:latest
     ports:
       - "4005:4005"
     volumes:
@@ -246,13 +244,12 @@ docker compose up -d
 
 Pour un déploiement Kubernetes, installez directement depuis le registre OCI.
 
-_Ajoutez `--set image.repository=ghcr.io/databasus/databasus` à n'importe quelle commande ci-dessous pour récupérer l'image depuis GHCR au lieu de Docker Hub._
-
 **Avec ClusterIP + port-forward (développement et tests) :**
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
-  -n databasus --create-namespace
+  -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus
 ```
 
 ```bash
@@ -265,6 +262,7 @@ kubectl port-forward svc/databasus-service 4005:4005 -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set service.type=LoadBalancer
 ```
 
@@ -278,6 +276,7 @@ kubectl get svc databasus-service -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set ingress.enabled=true \
   --set ingress.hosts[0].host=backup.example.com
 ```

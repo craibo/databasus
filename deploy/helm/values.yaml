@@ -2,7 +2,7 @@
 
 # Image configuration
 image:
-  repository: databasus/databasus
+  repository: ghcr.io/craibo/databasus
   tag: null
   # When set, overrides `tag` and pins to an immutable digest (e.g. "sha256:abc...").
   digest: ""

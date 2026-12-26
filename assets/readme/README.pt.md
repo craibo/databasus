@@ -189,7 +189,7 @@ O script de instalação vai:
 
 ```bash
 sudo apt-get install -y curl && \
-sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/install-databasus.sh \
+sudo curl -sSL https://raw.githubusercontent.com/craibo/databasus/refs/heads/main/install-databasus.sh \
 | sudo bash
 ```
 
@@ -203,10 +203,8 @@ docker run -d \
   -p 4005:4005 \
   -v ./databasus-data:/databasus-data \
   --restart unless-stopped \
-  databasus/databasus:latest
+  ghcr.io/craibo/databasus:latest
 ```
-
-_A mesma imagem está no registry do GitHub: use `ghcr.io/databasus/databasus:latest` se o Docker Hub limitar o seu download._
 
 Esse único comando vai:
 
@@ -222,7 +220,7 @@ Crie um arquivo `docker-compose.yml` com esta configuração:
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:latest
+    image: ghcr.io/craibo/databasus:latest
     ports:
       - "4005:4005"
     volumes:
@@ -246,13 +244,12 @@ docker compose up -d
 
 Para implantações em Kubernetes, instale direto do registry OCI.
 
-_Adicione `--set image.repository=ghcr.io/databasus/databasus` a qualquer um dos comandos abaixo para baixar a imagem do GHCR em vez do Docker Hub._
-
 **Com ClusterIP + port-forward (desenvolvimento e testes):**
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
-  -n databasus --create-namespace
+  -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus
 ```
 
 ```bash
@@ -265,6 +262,7 @@ kubectl port-forward svc/databasus-service 4005:4005 -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set service.type=LoadBalancer
 ```
 
@@ -278,6 +276,7 @@ kubectl get svc databasus-service -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set ingress.enabled=true \
   --set ingress.hosts[0].host=backup.example.com
 ```

@@ -189,7 +189,7 @@ El script de instalación se encarga de:
 
 ```bash
 sudo apt-get install -y curl && \
-sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/install-databasus.sh \
+sudo curl -sSL https://raw.githubusercontent.com/craibo/databasus/refs/heads/main/install-databasus.sh \
 | sudo bash
 ```
 
@@ -203,10 +203,8 @@ docker run -d \
   -p 4005:4005 \
   -v ./databasus-data:/databasus-data \
   --restart unless-stopped \
-  databasus/databasus:latest
+  ghcr.io/craibo/databasus:latest
 ```
-
-_La misma imagen está en el registro de GitHub: use `ghcr.io/databasus/databasus:latest` si Docker Hub le limita la descarga._
 
 Este único comando hace lo siguiente:
 
@@ -222,7 +220,7 @@ Cree un archivo `docker-compose.yml` con esta configuración:
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:latest
+    image: ghcr.io/craibo/databasus:latest
     ports:
       - "4005:4005"
     volumes:
@@ -246,13 +244,12 @@ docker compose up -d
 
 Para despliegues en Kubernetes, instale directamente desde el registro OCI.
 
-_Añada `--set image.repository=ghcr.io/databasus/databasus` a cualquiera de los comandos siguientes para descargar la imagen de GHCR en lugar de Docker Hub._
-
 **Con ClusterIP + port-forward (desarrollo y pruebas):**
 
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
-  -n databasus --create-namespace
+  -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus
 ```
 
 ```bash
@@ -265,6 +262,7 @@ kubectl port-forward svc/databasus-service 4005:4005 -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set service.type=LoadBalancer
 ```
 
@@ -278,6 +276,7 @@ kubectl get svc databasus-service -n databasus
 ```bash
 helm install databasus oci://ghcr.io/databasus/charts/databasus \
   -n databasus --create-namespace \
+  --set image.repository=ghcr.io/craibo/databasus \
   --set ingress.enabled=true \
   --set ingress.hosts[0].host=backup.example.com
 ```

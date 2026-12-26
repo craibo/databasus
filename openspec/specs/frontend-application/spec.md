@@ -315,11 +315,11 @@ The server popover SHALL show commands for the current method and the copyable p
 
 - **WHEN** the installation reports Docker
 - **THEN** show Docker and Docker Compose commands together separated by a translated “or”, followed by the AI prompt
-- **AND** the Docker block copies only `docker pull databasus/databasus:latest`
+- **AND** the Docker block copies only `docker pull ghcr.io/craibo/databasus:latest`
 - **AND** the Compose example runs `docker compose up -d --pull always databasus`
 
 #### Scenario: Helm
 
 - **WHEN** the installation reports Helm
-- **THEN** show a Helm upgrade command with the target version and preserved values, followed by the AI prompt
+- **THEN** show a Helm upgrade command with the target chart version, preserved values and the `ghcr.io/craibo/databasus:latest` image, then a restart of the application, followed by the AI prompt
 - **AND** omit Docker instructions and local installation actions
